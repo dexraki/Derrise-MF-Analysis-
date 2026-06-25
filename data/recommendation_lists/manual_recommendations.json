@@ -1,0 +1,10 @@
+{
+  "_note": "Map category name (as returned by mfapi) to a list of scheme codes to recommend. Used when RECOMMENDATION_MODE = 'manual' in config.py.",
+  "Equity - Small Cap": [],
+  "Equity - Mid Cap": [],
+  "Equity - Large Cap": [],
+  "Equity - Flexi Cap": [],
+  "Equity - ELSS": [],
+  "Hybrid - Aggressive Hybrid Fund": [],
+  "Debt - Short Duration Fund": []
+}

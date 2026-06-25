@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+app/static/uploads/*
+data/clients/*
+data/fund_cache/*
+data/sip_clients/*
+data/clients_index.json
+data/sip_clients_index.json
+!data/clients/.gitkeep
+!data/fund_cache/.gitkeep
+!data/sip_clients/.gitkeep
+!app/static/uploads/.gitkeep

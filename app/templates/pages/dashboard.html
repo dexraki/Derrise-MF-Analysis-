@@ -1,0 +1,2590 @@
+{% extends "layout/base.html" %}
+{% block title %}{{ client.client_name }} — Dashboard — Plan With Robin{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* ── Tab bar ── */
+  .tab-bar {
+    position: sticky;
+    top: 64px;
+    z-index: 89;
+    background: rgba(6,11,24,0.88);
+    backdrop-filter: blur(20px) saturate(1.6);
+    padding: 0.65rem 0 0.65rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid rgba(148,163,184,0.08);
+  }
+  .tab-pills { display: flex; gap: 0.5rem; }
+  .tab-pill {
+    padding: 0.44rem 1.3rem;
+    border-radius: 100px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid rgba(148,163,184,0.14);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .tab-pill:hover { color: var(--text-primary); border-color: rgba(148,163,184,0.32); }
+  .tab-pill.active { background: var(--accent); color: #060b18; border-color: var(--accent); }
+
+  /* ── Sections ── */
+  .dash-section { display: none; }
+  .dash-section.active { display: block; animation: fadeUp 0.3s ease both; }
+
+  /* ── Stat strip ── */
+  .stat-strip {
+    display: flex;
+    background: var(--bg-surface);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 16px;
+    margin-bottom: 1.5rem;
+    overflow: hidden;
+  }
+  .stat-item {
+    flex: 1;
+    padding: 1.25rem 1.75rem;
+    position: relative;
+  }
+  .stat-item + .stat-item::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 18%; bottom: 18%;
+    width: 1px;
+    background: rgba(148,163,184,0.1);
+  }
+  .si-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+    margin-bottom: 0.4rem;
+  }
+  .si-value {
+    font-size: 1.4rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+  .si-sub {
+    font-size: 0.73rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+  }
+
+  /* ── 3-donut row ── */
+  .three-donut-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.25rem; margin-bottom: 1.5rem; }
+  .text-yellow { color: #f59e0b; }
+
+  /* ── 2-col analysis layout (kept for other pages) ── */
+  .analysis-grid {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+    align-items: start;
+  }
+
+  /* ── Insight cards ── */
+  .insight-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .insight-card {
+    background: var(--bg-surface);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 14px;
+    padding: 1.2rem 1.4rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .insight-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .insight-card.ic-green::before  { background: var(--accent-green); }
+  .insight-card.ic-red::before    { background: #ef4444; }
+  .insight-card.ic-accent::before { background: var(--accent); }
+  .ic-label { font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); margin-bottom: 0.4rem; }
+  .ic-title { font-size: 0.85rem; font-weight: 700; color: var(--text-primary); line-height: 1.3; margin-bottom: 0.4rem; }
+  .ic-value { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; }
+  .ic-sub   { font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.2rem; }
+
+  /* ── Donut wrap ── */
+  .donut-wrap { position: relative; height: 200px; }
+  .donut-center {
+    position: absolute; top: 50%; left: 30%;
+    transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none;
+  }
+  .dc-val   { font-size: 1rem; font-weight: 800; color: var(--text-primary); }
+  .dc-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); }
+
+  /* ── Category mini-bars ── */
+  .cat-bar-list { list-style: none; padding: 0; margin: 0; }
+  .cat-bar-item { margin-bottom: 0.7rem; }
+  .cat-bar-row  { display: flex; justify-content: space-between; font-size: 0.73rem; color: var(--text-secondary); margin-bottom: 0.28rem; }
+  .cat-bar-row strong { color: var(--text-primary); font-weight: 600; }
+  .cat-bar-track { background: rgba(148,163,184,0.1); border-radius: 100px; height: 5px; }
+  .cat-bar-fill  { height: 5px; border-radius: 100px; background: var(--grad-accent); transition: width 1s cubic-bezier(.4,0,.2,1); }
+
+  /* ── Rec hero strip ── */
+  .rec-hero-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .rec-hero-item {
+    background: var(--bg-surface);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 14px;
+    padding: 1.25rem 1.5rem;
+    text-align: center;
+  }
+  .rh-label { font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: 0.4rem; }
+  .rh-value { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+  .rh-sub   { font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.3rem; }
+
+  /* ── Comparison card ── */
+  .cmp-card {
+    background: var(--bg-surface);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 1rem;
+  }
+  .cmp-inner {
+    display: grid;
+    grid-template-columns: 1fr 56px 1fr;
+  }
+  .cmp-side { padding: 1.5rem 1.75rem; }
+  .cmp-side.is-rec {
+    background: rgba(0,212,255,0.03);
+    border-left: 1px solid rgba(0,212,255,0.14);
+  }
+  .cmp-divider {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0.5rem;
+    border-left: 1px solid rgba(148,163,184,0.07);
+    border-right: 1px solid rgba(148,163,184,0.07);
+  }
+  .cmp-arrow-circle {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(0,212,255,0.12);
+    border: 1px solid rgba(0,212,255,0.28);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent); font-size: 0.9rem;
+  }
+  .cmp-switch-lbl {
+    font-size: 0.55rem; font-weight: 700;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--accent); opacity: 0.7;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+  }
+  .cmp-role   { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); margin-bottom: 0.45rem; }
+  .cmp-role.is-rec { color: var(--accent); }
+  .cmp-name   { font-size: 0.87rem; font-weight: 700; color: var(--text-primary); line-height: 1.35; margin-bottom: 0.85rem; }
+  .cmp-name.is-rec { color: var(--accent); }
+  .cmp-metrics { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+  .cm-period { font-size: 0.63rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); margin-bottom: 0.15rem; }
+  .cm-val { font-size: 0.92rem; font-weight: 700; color: var(--text-secondary); }
+  .cm-val.hl { font-size: 1rem; color: var(--text-primary); }
+  .cm-val.hl.rec { color: var(--accent-green); }
+  .cmp-footer {
+    padding: 0.8rem 1.75rem;
+    border-top: 1px solid rgba(148,163,184,0.07);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 0.5rem;
+  }
+
+  /* ── Flag banner ── */
+  .flag-slim {
+    display: flex; align-items: flex-start; gap: 0.7rem;
+    padding: 0.65rem 1rem;
+    background: rgba(245,158,11,0.06);
+    border: 1px solid rgba(245,158,11,0.18);
+    border-radius: 10px;
+    margin-bottom: 1.25rem;
+    font-size: 0.79rem; color: var(--text-secondary); line-height: 1.5;
+  }
+  .flag-slim-dismiss {
+    margin-left: auto; flex-shrink: 0;
+    cursor: pointer; color: var(--text-tertiary); font-size: 1rem; line-height: 1;
+    background: none; border: none; padding: 0 0 0 0.5rem;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: rgba(148,163,184,0.04); border-radius: 100px; }
+  ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.18); border-radius: 100px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.34); }
+  * { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.18) transparent; }
+
+  /* ── No horizontal overflow on sections ── */
+  .dash-section { overflow-x: hidden; }
+
+  /* ── Sticky thead in scrollable table ── */
+  .fund-table-scroll { overflow-x: hidden; max-height: 490px; overflow-y: auto; }
+  .fund-table-scroll thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: var(--bg-surface);
+    box-shadow: 0 1px 0 rgba(148,163,184,0.1);
+  }
+
+  /* ── Chart pair grid (Section 1 extras) ── */
+  .chart-pair-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+
+  /* ── NAV 52W range bars ── */
+  .nav-range-list { list-style: none; padding: 0; margin: 0; }
+  .nav-range-item { margin-bottom: 1rem; }
+  .nav-range-header {
+    display: flex; justify-content: space-between;
+    font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.32rem;
+  }
+  .nav-range-header strong { color: var(--text-primary); font-weight: 700; }
+  .nav-range-track {
+    position: relative; height: 6px;
+    background: rgba(148,163,184,0.12); border-radius: 100px;
+  }
+  .nav-range-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    background: linear-gradient(90deg, rgba(124,58,237,0.35) 0%, rgba(0,212,255,0.65) 100%);
+    border-radius: 100px;
+  }
+  .nav-range-dot {
+    position: absolute; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg-surface);
+    box-shadow: 0 0 7px rgba(0,212,255,0.55);
+  }
+  .nav-range-extremes {
+    display: flex; justify-content: space-between;
+    font-size: 0.61rem; color: var(--text-tertiary); margin-top: 0.25rem;
+  }
+
+  /* Row animation baseline */
+  .data-table tbody tr { opacity: 0; }
+  #returnsTableWrap .data-table td { color: var(--text-primary); }
+
+  /* ── Value journey ── */
+  .vj-block {
+    display: grid;
+    grid-template-columns: 1fr 52px 1fr 40px 1fr;
+    background: var(--bg-surface);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 16px;
+    margin-bottom: 1.25rem;
+    overflow: hidden;
+  }
+  .vj-step { padding: 1.5rem 1.75rem; text-align: center; }
+  .vj-step.vj-rec { background: rgba(16,185,129,0.04); }
+  .vj-sep {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0.4rem;
+    border-left: 1px solid rgba(148,163,184,0.08);
+    border-right: 1px solid rgba(148,163,184,0.08);
+  }
+  .vj-sep-arrow { font-size: 1.1rem; color: var(--text-tertiary); }
+  .vj-sep-tag {
+    font-size: 0.53rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-tertiary);
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    white-space: nowrap;
+  }
+  .vj-lbl { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); margin-bottom: 0.45rem; }
+  .vj-val { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.025em; color: var(--text-primary); line-height: 1.1; }
+  .vj-step.vj-rec .vj-val { color: var(--accent-green); }
+  .vj-sub { font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.28rem; }
+  .vj-badge {
+    display: inline-block; margin-top: 0.5rem;
+    padding: 0.17rem 0.55rem;
+    background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.22);
+    border-radius: 100px; font-size: 0.7rem; font-weight: 700; color: var(--accent-green);
+  }
+
+  /* ── Portfolio intelligence ── */
+  .pi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.85rem; margin-bottom: 1.5rem; }
+  .pi-card {
+    background: var(--bg-surface);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 12px; padding: 1rem 1.2rem;
+    position: relative; overflow: hidden;
+  }
+  .pi-card::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px; }
+  .pi-card.pi-ok::after     { background: var(--accent-green); }
+  .pi-card.pi-warn::after   { background: #f59e0b; }
+  .pi-card.pi-danger::after { background: #ef4444; }
+  .pi-card.pi-info::after   { background: var(--accent); }
+  .pi-icon  { font-size: 1.1rem; margin-bottom: 0.3rem; }
+  .pi-title { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); margin-bottom: 0.25rem; }
+  .pi-val   { font-size: 1rem; font-weight: 800; color: var(--text-primary); }
+  .pi-desc  { font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.18rem; line-height: 1.45; }
+
+  /* ── Fund projection ── */
+  .proj-wrap { max-height: 380px; overflow-y: auto; overflow-x: hidden; }
+  .proj-wrap thead th { position: sticky; top: 0; background: var(--bg-surface); z-index: 2; box-shadow: 0 1px 0 rgba(148,163,184,0.1); }
+
+  /* ── Mini KPI strip (Section 2) ── */
+  .kpi-strip { display: grid; grid-template-columns: repeat(3,1fr); background: rgba(148,163,184,0.04); border: 1px solid rgba(148,163,184,0.08); border-radius: 12px; overflow: hidden; margin-bottom: 1.5rem; }
+  .kpi-item { padding: 0.85rem 1.25rem; text-align: center; }
+  .kpi-item + .kpi-item { border-left: 1px solid rgba(148,163,184,0.08); }
+  .kpi-lbl { font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); margin-bottom: 0.2rem; }
+  .kpi-val { font-size: 1.05rem; font-weight: 800; color: var(--text-primary); }
+  .kpi-sub { font-size: 0.68rem; color: var(--text-secondary); margin-top: 0.1rem; }
+
+  /* ── Fund Concern Matrix ── */
+  .concern-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 0;
+    border: 1px solid rgba(148,163,184,0.12);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .cq {
+    padding: 1rem 1.1rem;
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .cq-label {
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin-bottom: 0.1rem;
+  }
+  .cq-axis-label {
+    font-size: 0.6rem;
+    color: var(--text-tertiary);
+    font-weight: 500;
+    margin-top: auto;
+  }
+  .cq.q-review  { background: rgba(239,68,68,0.05);  border-right: 1px solid rgba(148,163,184,0.1); border-bottom: 1px solid rgba(148,163,184,0.1); }
+  .cq.q-monitor { background: rgba(245,158,11,0.04);  border-bottom: 1px solid rgba(148,163,184,0.1); }
+  .cq.q-watch   { background: rgba(100,116,139,0.04); border-right: 1px solid rgba(148,163,184,0.1); }
+  .cq.q-ideal   { background: rgba(16,185,129,0.05);  }
+  .fund-chip {
+    display: inline-flex;
+    flex-direction: column;
+    padding: 0.35rem 0.65rem;
+    border-radius: 9px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.3;
+    width: fit-content;
+    animation: fadeUp 0.4s ease both;
+  }
+  .fund-chip-meta { font-size: 0.61rem; font-weight: 400; opacity: 0.75; margin-top: 1px; }
+  .chip-review  { background: rgba(239,68,68,0.15);  color: #fca5a5; border: 1px solid rgba(239,68,68,0.25); }
+  .chip-monitor { background: rgba(245,158,11,0.14); color: #fcd34d; border: 1px solid rgba(245,158,11,0.25); }
+  .chip-watch   { background: rgba(100,116,139,0.15);color: #94a3b8; border: 1px solid rgba(148,163,184,0.2); }
+  .chip-ideal   { background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.25); }
+  .cq-divider-h {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.6rem; color: var(--text-tertiary); padding: 0;
+    position: relative;
+  }
+  .concern-axis-y {
+    position: absolute; left: -14px; top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    font-size: 0.6rem; color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  /* ── CAGR info tooltip ── */
+  .cagr-info-trigger {
+    font-size: 0.7rem; color: var(--accent); cursor: pointer; opacity: 0.7;
+    transition: opacity 0.2s; user-select: none;
+  }
+  .cagr-info-trigger:hover { opacity: 1; }
+  .cagr-tooltip {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px); left: 0; z-index: 200;
+    width: 280px; padding: 0.9rem 1rem;
+    background: #0d1525; border: 1px solid rgba(0,212,255,0.25);
+    border-radius: 12px; font-size: 0.72rem; line-height: 1.6;
+    color: var(--text-secondary); box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+  .cagr-tooltip strong { color: var(--accent); }
+  .cagr-tooltip em { color: var(--text-primary); font-style: normal; font-weight: 600; }
+  .stat-item:hover .cagr-tooltip,
+  .cagr-info-trigger:focus + .cagr-tooltip { display: block; animation: fadeUp 0.2s ease both; }
+
+  /* ── Investment Simulator ── */
+  .sim-card {
+    background: var(--bg-elevated);
+    border: 1px solid rgba(148,163,184,0.1);
+    border-radius: 14px;
+    padding: 1.25rem 1.5rem;
+    animation: fadeUp 0.5s ease both;
+  }
+  .sim-mode-toggle {
+    display: flex; gap: 0; border-radius: 100px; overflow: hidden;
+    border: 1px solid rgba(148,163,184,0.18);
+    width: fit-content; margin-bottom: 1.5rem;
+  }
+  .sim-mode-btn {
+    padding: 0.44rem 1.3rem;
+    font-size: 0.8rem; font-weight: 600; letter-spacing: 0.01em;
+    color: var(--text-secondary); background: transparent;
+    border: none; cursor: pointer; transition: all 0.2s;
+  }
+  .sim-mode-btn.active { background: var(--accent); color: #060b18; }
+  .sim-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.25rem; margin-bottom: 1.5rem; align-items: end; }
+  .sim-field label { display: block; font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-tertiary); margin-bottom: 0.5rem; }
+  .sim-field input[type="number"] {
+    width: 100%; padding: 0.55rem 0.9rem;
+    background: rgba(148,163,184,0.06); border: 1px solid rgba(148,163,184,0.15);
+    border-radius: 10px; color: var(--text-primary); font-size: 0.9rem; font-weight: 600;
+    font-family: inherit; outline: none; transition: border-color 0.2s;
+  }
+  .sim-field input[type="number"]:focus { border-color: var(--accent); }
+  .sim-field input[type="range"] {
+    width: 100%; accent-color: var(--accent); cursor: pointer; margin-top: 0.35rem;
+  }
+  .sim-result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.25rem; }
+  .sim-result-card {
+    border-radius: 12px; padding: 1.1rem 1.3rem;
+    border: 1px solid rgba(148,163,184,0.12);
+  }
+  .sim-result-card.cur { background: rgba(100,116,139,0.08); }
+  .sim-result-card.rec { background: rgba(16,185,129,0.06); border-color: rgba(16,185,129,0.2); }
+  .src-title { font-size: 0.67rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 0.75rem; }
+  .src-title.rec { color: var(--accent-green); }
+  .src-title.cur { color: var(--text-tertiary); }
+  .src-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.3rem; }
+  .src-row .src-lbl { font-size: 0.72rem; color: var(--text-secondary); }
+  .src-row .src-val { font-size: 0.85rem; font-weight: 700; color: var(--text-primary); }
+  .src-row .src-val.big { font-size: 1.1rem; }
+  .src-row .src-val.green { color: var(--accent-green); }
+  .sim-extra {
+    grid-column: 1 / -1;
+    text-align: center; padding: 0.85rem;
+    background: rgba(16,185,129,0.07); border: 1px solid rgba(16,185,129,0.18);
+    border-radius: 10px; font-size: 0.82rem; color: var(--accent-green); font-weight: 600;
+  }
+  /* ── Chart enter animation ── */
+  @keyframes chartFadeIn { from { opacity:0; transform:scaleY(0.92); } to { opacity:1; transform:scaleY(1); } }
+  .chart-animate { animation: chartFadeIn 0.5s ease both; transform-origin: bottom; }
+
+  @media (max-width: 860px) {
+    .chart-pair-row { grid-template-columns: 1fr; }
+    .three-donut-row { grid-template-columns: 1fr; }
+    .sim-controls { grid-template-columns: 1fr; }
+    .sim-result-grid { grid-template-columns: 1fr; }
+    .analysis-grid { grid-template-columns: 1fr; }
+    .stat-strip { flex-direction: column; }
+    .stat-item + .stat-item::before { top: 0; left: 10%; right: 10%; bottom: auto; width: auto; height: 1px; }
+    .insight-row, .rec-hero-strip { grid-template-columns: 1fr; }
+    .cmp-inner { grid-template-columns: 1fr; }
+    .cmp-divider { flex-direction: row; border: none; border-top: 1px solid rgba(148,163,184,0.07); border-bottom: 1px solid rgba(148,163,184,0.07); padding: 0.75rem 1.75rem; }
+    .cmp-switch-lbl { writing-mode: horizontal-tb; transform: none; }
+    .cmp-side.is-rec { border-left: none; }
+    .vj-block { grid-template-columns: 1fr; }
+    .vj-sep { flex-direction: row; border: none; border-top: 1px solid rgba(148,163,184,0.07); border-bottom: 1px solid rgba(148,163,184,0.07); padding: 0.45rem 1rem; }
+    .vj-sep-tag { writing-mode: horizontal-tb; transform: none; }
+    .pi-row { grid-template-columns: repeat(2, 1fr); }
+    .kpi-strip { grid-template-columns: 1fr; }
+    .kpi-item + .kpi-item { border-left: none; border-top: 1px solid rgba(148,163,184,0.08); }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Page header -->
+<div class="flex-between mb-2" style="flex-wrap:wrap; gap:1rem;">
+  <div>
+    <div class="hero-eyebrow" style="margin-bottom:0.6rem;">
+      <svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor"><circle cx="4" cy="4" r="4"/></svg>
+      Client Portfolio
+    </div>
+    <h1 style="font-size:clamp(1.4rem,3vw,2.1rem);font-weight:800;letter-spacing:-0.025em;color:var(--text-primary);">
+      <span class="gradient-text">{{ client.client_name }}</span>
+    </h1>
+    <p style="color:var(--text-secondary);font-size:0.82rem;margin-top:0.25rem;">
+      Last updated: {{ client.last_updated[:10] if client.last_updated else "—" }}
+      {% if client.source_file %}&nbsp;&middot;&nbsp; {{ client.source_file }}{% endif %}
+    </p>
+  </div>
+  <div class="flex gap-1" style="flex-shrink:0;">
+    <a href="{{ url_for('upload.upload_page', client_id=client.client_id) }}" class="btn btn-outline btn-sm">Re-upload</a>
+    {% if history %}
+    <button class="btn btn-outline btn-sm"
+            onclick="document.getElementById('history-modal').classList.add('active')">
+      History ({{ history|length }})
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Slim flag banner -->
+{% if dashboard_data.flags %}
+<div class="flag-slim" id="flag-banner">
+  <span style="color:#f59e0b;flex-shrink:0;line-height:1;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+  <span>
+    <strong style="color:#f59e0b;">{{ dashboard_data.flags|length }} fund{{ 's' if dashboard_data.flags|length != 1 else '' }}</strong>
+    could not be matched with confidence — metrics may be inaccurate.
+    {% for flag in dashboard_data.flags %}
+      <span style="color:var(--text-tertiary);">{{ flag.scheme_name[:38] }}{% if flag.scheme_name|length > 38 %}…{% endif %}</span>{% if not loop.last %}, {% endif %}
+    {% endfor %}
+  </span>
+  <button class="flag-slim-dismiss" onclick="this.parentElement.remove()">&times;</button>
+</div>
+{% endif %}
+
+{% if not portfolio %}
+<div class="card" style="text-align:center;padding:4rem;animation:fadeUp 0.5s ease both;">
+  <div style="font-size:2.5rem;margin-bottom:1rem;">📭</div>
+  <h3 style="font-size:1rem;font-weight:700;color:var(--text-primary);margin-bottom:0.4rem;">No portfolio data</h3>
+  <p class="text-muted" style="margin-bottom:1.25rem;font-size:0.85rem;">Upload a portfolio document to get started.</p>
+  <a href="{{ url_for('upload.upload_page', client_id=client.client_id) }}" class="btn btn-primary">Upload Portfolio</a>
+</div>
+{% else %}
+
+<!-- ── Tab switcher ── -->
+<div class="tab-bar">
+  <div class="tab-pills">
+    <button class="tab-pill active" data-tab="portfolio"   onclick="switchTab('portfolio')">Portfolio Analysis</button>
+    <button class="tab-pill"        data-tab="recommended" onclick="switchTab('recommended')">Recommended Analysis</button>
+    <a class="tab-pill" href="{{ url_for('goals.goals_page', client_id=client.client_id) }}"
+       style="text-decoration:none;display:inline-flex;align-items:center;gap:0.45rem;">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+      Goal Planner
+      {% if client.goals %}
+        <span style="background:rgba(0,212,255,0.15);color:var(--accent);font-size:0.6rem;font-weight:800;padding:1px 6px;border-radius:100px;">{{ client.goals|length }}</span>
+      {% endif %}
+    </a>
+  </div>
+</div>
+
+{% set s    = dashboard_data.summary %}
+{% set proj = dashboard_data.charts.projection %}
+{% set cat_data = dashboard_data.charts.category_exposure %}
+{% set cat_total = cat_data['values'] | sum %}
+
+{# Insight card computations via namespace #}
+{% set ns = namespace(top=portfolio[0], big=portfolio[0], worst=portfolio[0]) %}
+{% for f in portfolio %}
+  {% if (f.gain_loss_pct or 0) > (ns.top.gain_loss_pct or 0) %}{% set ns.top = f %}{% endif %}
+  {% if (f.market_value or 0) > (ns.big.market_value or 0) %}{% set ns.big = f %}{% endif %}
+  {% if (f.gain_loss_pct or 0) < (ns.worst.gain_loss_pct or 0) %}{% set ns.worst = f %}{% endif %}
+{% endfor %}
+
+
+<!-- ════════════════ SECTION 1: PORTFOLIO ANALYSIS ════════════════ -->
+<div id="section-portfolio" class="dash-section active">
+
+  <!-- Stat strip -->
+  <div class="stat-strip">
+    <div class="stat-item">
+      <div class="si-label">Total Invested</div>
+      <div class="si-value" data-count="{{ s.total_invested }}" data-prefix="₹">
+        &#8377;{{ "{:,.0f}".format(s.total_invested) }}
+      </div>
+      <div class="si-sub">{{ s.num_funds }} fund{{ 's' if s.num_funds != 1 else '' }}</div>
+    </div>
+    <div class="stat-item">
+      <div class="si-label">Current Value</div>
+      <div class="si-value" data-count="{{ s.total_market_value }}" data-prefix="₹">
+        &#8377;{{ "{:,.0f}".format(s.total_market_value) }}
+      </div>
+      <div class="si-sub">Live market valuation</div>
+    </div>
+    <div class="stat-item">
+      <div class="si-label">Total Gain / Loss</div>
+      <div class="si-value {{ 'text-green' if s.total_gain_loss >= 0 else 'text-red' }}">
+        {{ '+' if s.total_gain_loss >= 0 else '−' }}&#8377;{{ "{:,.0f}".format(s.total_gain_loss | abs) }}
+      </div>
+      <div class="si-sub {{ 'text-green' if s.total_gain_loss_pct >= 0 else 'text-red' }}">
+        {{ '+' if s.total_gain_loss_pct >= 0 else '' }}{{ s.total_gain_loss_pct }}% overall
+      </div>
+    </div>
+    <div class="stat-item" style="position:relative;">
+      <div class="si-label" style="display:flex;align-items:center;gap:0.35rem;">
+        Portfolio CAGR
+        <span class="cagr-info-trigger" tabindex="0" title="How is this calculated?">&#9432;</span>
+        <div class="cagr-tooltip">
+          <strong>Market-value-weighted CAGR</strong><br>
+          Each fund's CAGR is multiplied by its share of your total portfolio value, then summed.<br><br>
+          <em>Per-fund CAGR priority:</em><br>
+          1. Rolling 3yr avg (monthly rolling windows, robust to timing)<br>
+          2. Point-to-point 3yr return<br>
+          3. 5yr → 1yr as fallback<br><br>
+          <em>Formula:</em> Σ (fund value ÷ total) × fund CAGR
+        </div>
+      </div>
+      <div class="si-value" style="color:var(--accent);">{{ proj.current_cagr }}%</div>
+      <div class="si-sub">Weighted avg · rolling 3yr basis</div>
+    </div>
+  </div>
+
+  <!-- Portfolio Intelligence -->
+  {# Compute equity/debt exposure, concentration, gainers/losers #}
+  {% set ns_pi = namespace(equity_val=0.0, debt_val=0.0, gainers=0, losers=0) %}
+  {% for i in range(cat_data['labels']|length) %}
+    {% set _lbl = cat_data['labels'][i] | lower %}
+    {% if 'equity' in _lbl %}{% set ns_pi.equity_val = ns_pi.equity_val + cat_data['values'][i] %}
+    {% elif 'debt' in _lbl %}{% set ns_pi.debt_val = ns_pi.debt_val + cat_data['values'][i] %}{% endif %}
+  {% endfor %}
+  {% for f in portfolio %}
+    {% if (f.gain_loss or 0) >= 0 %}{% set ns_pi.gainers = ns_pi.gainers + 1 %}{% else %}{% set ns_pi.losers = ns_pi.losers + 1 %}{% endif %}
+  {% endfor %}
+  {% set eq_pct   = (ns_pi.equity_val / s.total_market_value * 100) | round(0) | int if s.total_market_value else 0 %}
+  {% set big_pct2 = ((ns.big.market_value or 0) / s.total_market_value * 100) | round(0) | int if s.total_market_value else 0 %}
+  {% set cat_count = cat_data['labels'] | length %}
+  {% set win_pct = (ns_pi.gainers / portfolio|length * 100) | round(0) | int if portfolio|length else 0 %}
+
+  <div class="pi-row">
+    <!-- Risk Profile -->
+    {% if eq_pct >= 70 %}{% set profile = 'Aggressive' %}{% set profile_cls = 'pi-warn' %}
+    {% elif eq_pct >= 40 %}{% set profile = 'Moderate' %}{% set profile_cls = 'pi-info' %}
+    {% else %}{% set profile = 'Conservative' %}{% set profile_cls = 'pi-ok' %}{% endif %}
+    <div class="pi-card {{ profile_cls }}">
+      <div class="pi-icon">
+        {% if eq_pct >= 70 %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        {% elif eq_pct >= 40 %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><path d="M5 7h14M5 17h14"/><path d="M5 7l-2 5h4l-2-5"/><path d="M19 7l-2 5h4l-2-5"/></svg>
+        {% else %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        {% endif %}
+      </div>
+      <div class="pi-title">Risk Profile</div>
+      <div class="pi-val">{{ profile }}</div>
+      <div class="pi-desc">{{ eq_pct }}% equity · {{ (100 - eq_pct) }}% debt / hybrid</div>
+    </div>
+
+    <!-- Concentration risk -->
+    {% if big_pct2 >= 40 %}{% set conc_cls = 'pi-danger' %}{% set conc_lbl = 'High Risk' %}
+    {% elif big_pct2 >= 25 %}{% set conc_cls = 'pi-warn' %}{% set conc_lbl = 'Moderate' %}
+    {% else %}{% set conc_cls = 'pi-ok' %}{% set conc_lbl = 'Healthy' %}{% endif %}
+    <div class="pi-card {{ conc_cls }}">
+      <div class="pi-icon">
+        {% if big_pct2 >= 40 %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        {% else %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        {% endif %}
+      </div>
+      <div class="pi-title">Concentration</div>
+      <div class="pi-val">{{ conc_lbl }}</div>
+      <div class="pi-desc">Largest holding is {{ big_pct2 }}% of portfolio{% if big_pct2 >= 40 %} — consider rebalancing{% endif %}</div>
+    </div>
+
+    <!-- Portfolio health (gainers/losers) -->
+    {% if win_pct >= 75 %}{% set health_cls = 'pi-ok' %}{% set health_lbl = 'Strong' %}
+    {% elif win_pct >= 50 %}{% set health_cls = 'pi-info' %}{% set health_lbl = 'Steady' %}
+    {% else %}{% set health_cls = 'pi-danger' %}{% set health_lbl = 'Weak' %}{% endif %}
+    <div class="pi-card {{ health_cls }}">
+      <div class="pi-icon">
+        {% if win_pct >= 75 %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        {% elif win_pct >= 50 %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+        {% else %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+        {% endif %}
+      </div>
+      <div class="pi-title">Portfolio Health</div>
+      <div class="pi-val">{{ health_lbl }}</div>
+      <div class="pi-desc">{{ ns_pi.gainers }} of {{ portfolio|length }} funds in profit ({{ win_pct }}%)</div>
+    </div>
+
+    <!-- Diversification -->
+    {% if cat_count >= 4 %}{% set div_cls = 'pi-ok' %}{% set div_lbl = 'Well Spread' %}
+    {% elif cat_count >= 3 %}{% set div_cls = 'pi-info' %}{% set div_lbl = 'Moderate' %}
+    {% else %}{% set div_cls = 'pi-warn' %}{% set div_lbl = 'Concentrated' %}{% endif %}
+    <div class="pi-card {{ div_cls }}">
+      <div class="pi-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </div>
+      <div class="pi-title">Diversification</div>
+      <div class="pi-val">{{ cat_count }} Categories</div>
+      <div class="pi-desc">{{ cat_data['labels'] | join(' · ') | truncate(60) }}</div>
+    </div>
+  </div>
+
+  <!-- Holdings table — full width -->
+  <div class="card" style="padding:0;overflow:hidden;margin-bottom:1.25rem;">
+    <div style="padding:1.1rem 1.4rem;border-bottom:1px solid rgba(148,163,184,0.08);display:flex;align-items:center;justify-content:space-between;">
+      <div class="card-title" style="margin:0;">Holdings</div>
+      <span style="font-size:0.72rem;color:var(--text-tertiary);">{{ portfolio|length }} funds</span>
+    </div>
+    <div class="fund-table-scroll" style="max-height:360px;">
+      <table class="data-table" id="fundTable">
+        <thead>
+          <tr>
+            <th>Fund</th>
+            <th class="num">Invested</th>
+            <th class="num">Current</th>
+            <th class="num">Gain / Loss</th>
+            <th class="num">3yr %</th>
+            <th class="num">Volatility</th>
+            <th class="num">Max Drawdown</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for fund in portfolio %}
+          {% set frisk_t = fund.get('risk') or {} %}
+          <tr style="--i:{{ loop.index0 }};">
+            <td style="max-width:220px;">
+              <div style="font-weight:600;font-size:0.81rem;color:var(--text-primary);line-height:1.3;">
+                {{ fund.scheme_name[:50] }}{% if fund.scheme_name|length > 50 %}…{% endif %}
+              </div>
+              {% if fund.matched_name %}
+              <div style="font-size:0.67rem;color:var(--accent);margin-top:2px;">
+                &#8594; {{ fund.matched_name[:50] }}{% if fund.matched_name|length > 50 %}…{% endif %}
+              </div>
+              {% endif %}
+              {% if fund.match_status == 'needs_review' %}
+                <span class="badge badge-review" style="margin-top:3px;font-size:0.6rem;">Review</span>
+              {% elif fund.match_status == 'not_found' %}
+                <span class="badge badge-notfound" style="margin-top:3px;font-size:0.6rem;">Not Found</span>
+              {% endif %}
+            </td>
+            <td class="num" style="font-size:0.81rem;">{{ "{:,.0f}".format(fund.invested_value) if fund.invested_value else '—' }}</td>
+            <td class="num" style="font-size:0.81rem;">{{ "{:,.0f}".format(fund.market_value) if fund.market_value else '—' }}</td>
+            <td class="num {{ 'text-green' if (fund.gain_loss or 0) >= 0 else 'text-red' }}" style="font-size:0.81rem;">
+              {{ ('+' if (fund.gain_loss or 0) >= 0 else '') + "{:,.0f}".format(fund.gain_loss) if fund.gain_loss is not none else '—' }}
+              {% if fund.gain_loss_pct is not none %}
+              <div style="font-size:0.66rem;opacity:0.8;">{{ '+' if fund.gain_loss_pct >= 0 else '' }}{{ fund.gain_loss_pct }}%</div>
+              {% endif %}
+            </td>
+            <td class="num" style="font-weight:700;color:var(--accent);font-size:0.81rem;">
+              {{ (fund.returns or {}).get('3yr', '—') }}
+              {% if frisk_t.get('rolling_3yr_avg') is not none %}
+              <div style="font-size:0.63rem;color:var(--text-tertiary);font-weight:400;">avg {{ frisk_t.get('rolling_3yr_avg') | round(1) }}%</div>
+              {% endif %}
+            </td>
+            <td class="num" style="font-size:0.81rem;color:var(--text-secondary);">
+              {% if frisk_t.get('volatility_annual') is not none %}
+                {{ frisk_t.get('volatility_annual') | round(1) }}%
+              {% else %}—{% endif %}
+            </td>
+            <td class="num" style="font-size:0.81rem;">
+              {% if frisk_t.get('max_drawdown_pct') is not none %}
+                {% set dd = frisk_t.get('max_drawdown_pct') %}
+                <span class="{{ 'text-red' if dd < -25 else ('text-yellow' if dd < -15 else 'text-green') }}">{{ dd | round(1) }}%</span>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3-donut exposure row -->
+  <div class="three-donut-row">
+
+    <!-- Sector Exposure -->
+    <div class="card chart-animate" style="padding:1.25rem 1.4rem;">
+      <div class="card-title">Sector Exposure</div>
+      <div style="height:220px;position:relative;">
+        <canvas id="chartSectorExposure"></canvas>
+      </div>
+    </div>
+
+    <!-- Category Exposure -->
+    <div class="card chart-animate" style="padding:1.25rem 1.4rem;">
+      <div class="card-title">Category Exposure</div>
+      <div style="height:220px;position:relative;">
+        <canvas id="chartCategoryExposure"></canvas>
+      </div>
+    </div>
+
+    <!-- Allocation donut -->
+    <div class="card" style="padding:1.25rem 1.4rem;">
+      <div class="card-title">Fund Allocation</div>
+      <div class="donut-wrap" style="height:220px;">
+        <canvas id="chartAllocation"></canvas>
+        <div class="donut-center">
+          <div class="dc-val">&#8377;{{ "{:.1f}".format(s.total_market_value / 100000) }}L</div>
+          <div class="dc-label">Current</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Insight cards -->
+  <div class="insight-row">
+    <div class="insight-card ic-green" style="animation-delay:0.05s;">
+      <div class="ic-label">Top Performer</div>
+      <div class="ic-title">{{ (ns.top.matched_name or ns.top.scheme_name)[:42] }}{% if (ns.top.matched_name or ns.top.scheme_name)|length > 42 %}…{% endif %}</div>
+      <div class="ic-value text-green">{{ '+' if (ns.top.gain_loss_pct or 0) >= 0 else '' }}{{ ns.top.gain_loss_pct or '—' }}%</div>
+      <div class="ic-sub">{{ ns.top.category or 'Overall gain/loss' }}</div>
+    </div>
+    <div class="insight-card ic-accent" style="animation-delay:0.10s;">
+      <div class="ic-label">Largest Holding</div>
+      <div class="ic-title">{{ (ns.big.matched_name or ns.big.scheme_name)[:42] }}{% if (ns.big.matched_name or ns.big.scheme_name)|length > 42 %}…{% endif %}</div>
+      <div class="ic-value" style="color:var(--accent);">&#8377;{{ "{:,.0f}".format(ns.big.market_value) if ns.big.market_value else '—' }}</div>
+      {% set big_pct = ((ns.big.market_value or 0) / s.total_market_value * 100) | round(1) if s.total_market_value else 0 %}
+      <div class="ic-sub">{{ big_pct }}% of portfolio</div>
+    </div>
+    <div class="insight-card {{ 'ic-red' if (ns.worst.gain_loss_pct or 0) < 0 else 'ic-accent' }}" style="animation-delay:0.15s;">
+      <div class="ic-label">{{ 'Underperformer' if (ns.worst.gain_loss_pct or 0) < 0 else 'Lowest Return' }}</div>
+      <div class="ic-title">{{ (ns.worst.matched_name or ns.worst.scheme_name)[:42] }}{% if (ns.worst.matched_name or ns.worst.scheme_name)|length > 42 %}…{% endif %}</div>
+      <div class="ic-value {{ 'text-red' if (ns.worst.gain_loss_pct or 0) < 0 else '' }}">{{ '+' if (ns.worst.gain_loss_pct or 0) >= 0 else '' }}{{ ns.worst.gain_loss_pct or '—' }}%</div>
+      <div class="ic-sub">{{ ns.worst.category or 'Overall gain/loss' }}</div>
+    </div>
+  </div>
+
+  <!-- ── Invested vs Current ── -->
+  <div class="card" style="animation:fadeUp 0.4s 0.1s ease both;margin-bottom:1.25rem;">
+    <div class="card-title">Invested vs Current Value — Per Fund</div>
+    <div style="height:{{ portfolio|length * 36 if portfolio|length > 7 else 240 }}px; min-height:200px;">
+      <canvas id="chartInvestedCurrent"></canvas>
+    </div>
+  </div>
+
+  <!-- ── Gain/Loss chart + NAV 52W Range ── -->
+  {% set chart_h = portfolio|length * 42 if portfolio|length > 7 else 290 %}
+  <div class="chart-pair-row" style="margin-bottom:1.25rem;">
+
+    <div class="card" style="animation:fadeUp 0.4s 0.15s ease both;">
+      <div class="card-title">Gain / Loss by Fund</div>
+      <div style="height:{{ chart_h }}px; min-height:220px;">
+        <canvas id="chartGainLoss"></canvas>
+      </div>
+    </div>
+
+    <div class="card" style="animation:fadeUp 0.4s 0.2s ease both;">
+      <div class="card-title">NAV — 52-Week Position</div>
+      <div style="overflow-y:auto; max-height:{{ chart_h }}px; min-height:220px; padding-right:4px;">
+        <ul class="nav-range-list">
+          {% for fund in portfolio %}
+          {% if fund.nav_52w_high and fund.nav_52w_low and fund.current_nav %}
+          {% set rng = (fund.nav_52w_high - fund.nav_52w_low) %}
+          {% set raw_pos = ((fund.current_nav - fund.nav_52w_low) / rng * 100) | round(0) | int if rng > 0 else 50 %}
+          {% set pos = [100, [0, raw_pos]|max]|min %}
+          <li class="nav-range-item">
+            <div class="nav-range-header">
+              <span>{{ (fund.matched_name or fund.scheme_name)[:34] }}{% if (fund.matched_name or fund.scheme_name)|length > 34 %}…{% endif %}</span>
+              <strong>{{ fund.current_nav }}</strong>
+            </div>
+            <div class="nav-range-track">
+              <div class="nav-range-fill" style="width:{{ pos }}%;"></div>
+              <div class="nav-range-dot"  style="left:{{ pos }}%;"></div>
+            </div>
+            <div class="nav-range-extremes">
+              <span>{{ fund.nav_52w_low }} Low</span>
+              <span>{{ fund.nav_52w_high }} High</span>
+            </div>
+          </li>
+          {% endif %}
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+  </div>
+
+  {% set prf_h = [portfolio|length * 40 + 40, 220]|max %}
+
+  <!-- Performance ranking | Risk ranking -->
+  <div class="chart-pair-row" style="margin-bottom:1.25rem;">
+
+    <!-- Performance ranking — high to low -->
+    <div class="card" style="animation:fadeUp 0.4s 0.25s ease both;">
+      <div class="card-title" style="margin-bottom:0.18rem;">Performance Ranking</div>
+      <p style="font-size:0.69rem;color:var(--text-tertiary);margin:0 0 0.75rem;">Highest → Lowest · 3yr rolling avg CAGR · hover for full breakdown</p>
+      <div style="height:{{ prf_h }}px;">
+        <canvas id="chartPerfRank"></canvas>
+      </div>
+    </div>
+
+    <!-- Risk ranking — high to low -->
+    <div class="card" style="animation:fadeUp 0.4s 0.3s ease both;">
+      <div class="card-title" style="margin-bottom:0.18rem;">Risk Ranking</div>
+      <p style="font-size:0.69rem;color:var(--text-tertiary);margin:0 0 0.75rem;">Highest → Lowest · Annual volatility · hover for full breakdown</p>
+      <div style="height:{{ prf_h }}px;">
+        <canvas id="chartRiskRank"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Fund Concern Quadrant Matrix -->
+  <div class="card" style="animation:fadeUp 0.4s 0.35s ease both;margin-bottom:1.25rem;">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:1.1rem;">
+      <div>
+        <div class="card-title" style="margin-bottom:0.18rem;">Fund Concern Matrix</div>
+        <p style="font-size:0.69rem;color:var(--text-tertiary);margin:0;">Each fund placed by its return vs risk. Top-left = needs attention most.</p>
+      </div>
+      <div style="display:flex;gap:0.6rem;font-size:0.67rem;align-items:center;flex-shrink:0;">
+        <span style="padding:2px 8px;border-radius:100px;background:rgba(239,68,68,0.12);color:#ef4444;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:50%;background:#ef4444;flex-shrink:0;"></span>Review</span>
+        <span style="padding:2px 8px;border-radius:100px;background:rgba(245,158,11,0.12);color:#f59e0b;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:50%;background:#f59e0b;flex-shrink:0;"></span>Monitor</span>
+        <span style="padding:2px 8px;border-radius:100px;background:rgba(16,185,129,0.12);color:#10b981;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:50%;background:#10b981;flex-shrink:0;"></span>Ideal</span>
+      </div>
+    </div>
+    <div id="concernMatrix"></div>
+  </div>
+
+  <!-- ════ STRESS TEST ════ -->
+  <div class="card" style="animation:fadeUp 0.4s 0.4s ease both;margin-top:0;">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.25rem;">
+      <div>
+        <div class="card-title" style="margin-bottom:0.18rem;">Portfolio Stress Test</div>
+        <p style="font-size:0.69rem;color:var(--text-tertiary);margin:0;">Simulates how your portfolio would behave in a market downturn, based on each fund's actual risk profile.</p>
+      </div>
+      <div class="sim-mode-toggle" style="margin:0;">
+        <button class="sim-mode-btn active" id="stBtn1" onclick="runStress(-20)">Mild  −20%</button>
+        <button class="sim-mode-btn"        id="stBtn2" onclick="runStress(-35)">Moderate  −35%</button>
+        <button class="sim-mode-btn"        id="stBtn3" onclick="runStress(-50)">Severe  −50%</button>
+      </div>
+    </div>
+
+    <!-- Impact summary cards -->
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.25rem;" id="stSummary">
+      <div class="card" style="padding:1rem 1.2rem;background:var(--bg-elevated);">
+        <div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-tertiary);margin-bottom:0.4rem;">Current Value</div>
+        <div style="font-size:1.3rem;font-weight:800;color:var(--text-primary);" id="stCurrent">—</div>
+      </div>
+      <div class="card" style="padding:1rem 1.2rem;background:var(--bg-elevated);">
+        <div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-tertiary);margin-bottom:0.4rem;">Estimated After Drop</div>
+        <div style="font-size:1.3rem;font-weight:800;color:#ef4444;" id="stStressed">—</div>
+        <div style="font-size:0.68rem;color:var(--text-tertiary);margin-top:0.2rem;" id="stDropAmt"></div>
+      </div>
+      <div class="card" style="padding:1rem 1.2rem;background:var(--bg-elevated);">
+        <div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-tertiary);margin-bottom:0.4rem;">Recovery Time</div>
+        <div style="font-size:1.3rem;font-weight:800;color:#f59e0b;" id="stRecovery">—</div>
+        <div style="font-size:0.68rem;color:var(--text-tertiary);margin-top:0.2rem;" id="stRecoverySub"></div>
+      </div>
+    </div>
+
+    <!-- Per-fund impact table -->
+    <div style="overflow-x:auto;">
+      <table class="data-table" id="stTable">
+        <thead><tr>
+          <th>Fund</th>
+          <th class="num">Current Value</th>
+          <th class="num">Estimated Drop</th>
+          <th class="num">Stressed Value</th>
+          <th>Risk Level</th>
+          <th style="font-size:0.67rem;color:var(--text-tertiary);">Why this drop?</th>
+        </tr></thead>
+        <tbody id="stTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Recovery & Growth Outlook -->
+    <div id="stGrowthStory" style="margin-top:1.5rem;padding:1.25rem;background:rgba(16,185,129,0.04);border:1px solid rgba(16,185,129,0.15);border-radius:14px;">
+      <div style="display:flex;align-items:flex-start;gap:0.75rem;margin-bottom:1.1rem;">
+        <div style="width:30px;height:30px;background:rgba(16,185,129,0.12);border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--accent-green);">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div>
+          <div style="font-size:0.87rem;font-weight:700;color:var(--accent-green);">The Long View — Downturns Are Temporary</div>
+          <div style="font-size:0.7rem;color:var(--text-tertiary);margin-top:0.2rem;">Markets have recovered from every downturn in history. Here's what your portfolio looks like after it bounces back.</div>
+        </div>
+      </div>
+
+      <!-- Recovery milestones -->
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.75rem;margin-bottom:1.25rem;" id="stMilestones"></div>
+
+      <!-- Recovery chart -->
+      <div style="height:200px;position:relative;">
+        <canvas id="chartStressRecovery"></canvas>
+      </div>
+
+      <p style="font-size:0.62rem;color:var(--text-tertiary);margin-top:0.75rem;font-style:italic;">
+        Projected recovery assumes portfolio grows from the stressed level at its current historical CAGR. Past performance doesn't guarantee future returns — but history consistently rewards patience.
+      </p>
+    </div>
+
+    <p style="font-size:0.62rem;color:var(--text-tertiary);margin-top:0.85rem;">
+      Estimates are based on each fund's historical volatility and maximum drawdown. Actual outcomes in a real downturn may differ. This is a planning tool, not a forecast.
+    </p>
+  </div>
+
+</div><!-- /section-portfolio -->
+
+
+<!-- ════════════════ SECTION 2: RECOMMENDED ANALYSIS ════════════════ -->
+<div id="section-recommended" class="dash-section">
+
+  {% set rec_funds = portfolio | selectattr('recommendation') | rejectattr('recommendation.source', 'equalto', 'dismissed') | list %}
+  {% set boost = (proj.rec_cagr - proj.current_cagr) | round(2) %}
+  {% set uplift = ((proj.recommended_values | last) - (proj.current_values | last)) | int %}
+
+  {# Format helpers: crore if ≥1Cr, else lakhs #}
+  {% set today_val   = s.total_market_value %}
+  {% set curr10_val  = (proj.current_values | last) | int %}
+  {% set rec10_val   = (proj.recommended_values | last) | int %}
+  {% set journey_uplift = rec10_val - curr10_val %}
+
+  {% macro fmt_inr(v) %}{% if v >= 10000000 %}{{ "%.2f"|format(v/10000000) }}Cr{% else %}{{ "%.1f"|format(v/100000) }}L{% endif %}{% endmacro %}
+
+  <!-- Value Journey -->
+  <div class="vj-block" style="animation:fadeUp 0.4s ease both;">
+    <div class="vj-step">
+      <div class="vj-lbl">Portfolio Today</div>
+      <div class="vj-val">&#8377;{{ fmt_inr(today_val) }}</div>
+      <div class="vj-sub">{{ s.num_funds }} funds · {{ s.total_gain_loss_pct }}% overall return</div>
+    </div>
+
+    <div class="vj-sep">
+      <div class="vj-sep-arrow">&#8594;</div>
+      <div class="vj-sep-tag">10 years</div>
+    </div>
+
+    <div class="vj-step">
+      <div class="vj-lbl">Stay in Current Funds</div>
+      <div class="vj-val" style="color:var(--text-secondary);">&#8377;{{ fmt_inr(curr10_val) }}</div>
+      <div class="vj-sub">at {{ proj.current_cagr }}% CAGR · {{ "%.1f"|format((curr10_val / today_val - 1) * 100 if today_val else 0) }}% total growth</div>
+    </div>
+
+    <div class="vj-sep">
+      <div class="vj-sep-tag" style="writing-mode:horizontal-tb;transform:none;font-size:0.65rem;">vs</div>
+    </div>
+
+    <div class="vj-step vj-rec">
+      <div class="vj-lbl">Switch to Recommended</div>
+      <div class="vj-val">&#8377;{{ fmt_inr(rec10_val) }}</div>
+      <div class="vj-sub">at {{ proj.rec_cagr }}% CAGR · {{ "%.1f"|format((rec10_val / today_val - 1) * 100 if today_val else 0) }}% total growth</div>
+      {% if journey_uplift > 0 %}
+      <div class="vj-badge">+&#8377;{{ fmt_inr(journey_uplift) }} more</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Mini KPI strip -->
+  <div class="kpi-strip" style="animation:fadeUp 0.4s 0.1s ease both;">
+    <div class="kpi-item">
+      <div class="kpi-lbl">CAGR Boost</div>
+      {% if boost > 0 %}
+        <div class="kpi-val text-green">+{{ boost }}%</div>
+        <div class="kpi-sub">annual improvement</div>
+      {% else %}
+        <div class="kpi-val" style="color:var(--accent);">Already Optimal</div>
+        <div class="kpi-sub">top-tier funds</div>
+      {% endif %}
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-lbl">Funds to Switch</div>
+      {% if not client.get('recommendations_ready') %}
+        <div class="kpi-val" style="color:var(--text-secondary);">…</div>
+        <div class="kpi-sub">analysing</div>
+      {% else %}
+        <div class="kpi-val" style="color:var(--accent);">{{ rec_funds|length }} of {{ portfolio|length }}</div>
+        <div class="kpi-sub">holdings recommended to switch</div>
+      {% endif %}
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-lbl">CAGR Comparison</div>
+      <div class="kpi-val">{{ proj.current_cagr }}% <span style="color:var(--text-tertiary);font-weight:400;font-size:0.8rem;">→</span> <span class="text-green">{{ proj.rec_cagr }}%</span></div>
+      <div class="kpi-sub">current → recommended</div>
+    </div>
+  </div>
+
+  <!-- Skeleton loader -->
+  {% if not client.get('recommendations_ready') %}
+  <div id="rec-loading">
+    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1.25rem;
+                padding:0.85rem 1rem;background:rgba(0,212,255,0.04);
+                border:1px solid rgba(0,212,255,0.12);border-radius:10px;">
+      <div class="spinner"></div>
+      <span style="font-size:0.83rem;color:var(--text-secondary);">
+        Analysing fund performance and risk metrics — ~15–20 seconds…
+      </span>
+    </div>
+    <div class="rec-skeleton">
+      {% for _ in range(3) %}
+      <div class="skel-card">
+        <div class="skel-line short" style="margin-bottom:0.9rem;"></div>
+        <div class="skel-line medium"></div>
+        <div class="skel-line full"></div>
+        <div class="skel-line short" style="width:45%;margin-top:0.75rem;"></div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Comparison cards -->
+  <div id="rec-content">
+    {% if rec_funds %}
+
+    {% for fund in portfolio %}{% if fund.recommendation and (fund.recommendation.source or '') != 'dismissed' %}
+    {% set rec = fund.recommendation %}
+    <div class="cmp-card" style="animation-delay:{{ loop.index0 * 0.07 }}s;">
+      <div class="cmp-inner">
+
+        <!-- Current fund -->
+        <div class="cmp-side">
+          <div class="cmp-role">Current Fund</div>
+          <div class="cmp-name">{{ (fund.matched_name or fund.scheme_name)[:65] }}{% if (fund.matched_name or fund.scheme_name)|length > 65 %}…{% endif %}</div>
+          <div class="cmp-metrics">
+            {% if (fund.returns or {}).get('1yr') is not none %}
+            <div>
+              <div class="cm-period">1yr</div>
+              <div class="cm-val">{{ (fund.returns or {}).get('1yr') }}%</div>
+            </div>
+            {% endif %}
+            {% if (fund.returns or {}).get('3yr') is not none %}
+            <div>
+              <div class="cm-period">3yr</div>
+              <div class="cm-val hl">{{ (fund.returns or {}).get('3yr') }}%</div>
+            </div>
+            {% endif %}
+            {% if (fund.returns or {}).get('5yr') is not none %}
+            <div>
+              <div class="cm-period">5yr</div>
+              <div class="cm-val">{{ (fund.returns or {}).get('5yr') }}%</div>
+            </div>
+            {% endif %}
+            {% set frisk = fund.get('risk') or {} %}
+            {% if frisk.get('rolling_3yr_avg') is not none %}
+            <div>
+              <div class="cm-period">Rolling 3yr</div>
+              <div class="cm-val hl">{{ frisk.get('rolling_3yr_avg') | round(1) }}%</div>
+            </div>
+            {% endif %}
+            {% if frisk.get('sharpe_ratio') is not none %}
+            <div>
+              <div class="cm-period">Sharpe</div>
+              <div class="cm-val">{{ frisk.get('sharpe_ratio') | round(2) }}</div>
+            </div>
+            {% endif %}
+            {% if frisk.get('max_drawdown_pct') is not none %}
+            <div>
+              <div class="cm-period">Max DD</div>
+              <div class="cm-val {{ 'text-red' if (frisk.get('max_drawdown_pct') or 0) < -20 else '' }}">{{ frisk.get('max_drawdown_pct') | round(1) }}%</div>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Divider -->
+        <div class="cmp-divider">
+          <div class="cmp-arrow-circle">&#8594;</div>
+          <div class="cmp-switch-lbl">SWITCH</div>
+        </div>
+
+        <!-- Recommended fund -->
+        <div class="cmp-side is-rec">
+          <div class="cmp-role is-rec">Recommended</div>
+          <div class="cmp-name is-rec">{{ rec.scheme_name[:65] }}{% if rec.scheme_name|length > 65 %}…{% endif %}</div>
+          <div class="cmp-metrics">
+            {% if (rec.returns or {}).get('1yr') is not none %}
+            <div>
+              <div class="cm-period">1yr</div>
+              <div class="cm-val">{{ (rec.returns or {}).get('1yr') }}%</div>
+            </div>
+            {% endif %}
+            {% if (rec.returns or {}).get('3yr') is not none %}
+            <div>
+              <div class="cm-period">3yr</div>
+              <div class="cm-val hl rec">{{ (rec.returns or {}).get('3yr') }}%</div>
+            </div>
+            {% endif %}
+            {% if (rec.returns or {}).get('5yr') is not none %}
+            <div>
+              <div class="cm-period">5yr</div>
+              <div class="cm-val">{{ (rec.returns or {}).get('5yr') }}%</div>
+            </div>
+            {% endif %}
+            {% set rrisk = rec.get('risk') or {} %}
+            {% if rrisk.get('rolling_3yr_avg') is not none %}
+            <div>
+              <div class="cm-period">Rolling 3yr</div>
+              <div class="cm-val hl rec">{{ rrisk.get('rolling_3yr_avg') | round(1) }}%</div>
+            </div>
+            {% endif %}
+            {% if rrisk.get('sharpe_ratio') is not none %}
+            <div>
+              <div class="cm-period">Sharpe</div>
+              <div class="cm-val" style="color:var(--accent-green);">{{ rrisk.get('sharpe_ratio') | round(2) }}</div>
+            </div>
+            {% endif %}
+            {% if rrisk.get('max_drawdown_pct') is not none %}
+            <div>
+              <div class="cm-period">Max DD</div>
+              <div class="cm-val {{ 'text-green' if (rrisk.get('max_drawdown_pct') or 0) > (frisk.get('max_drawdown_pct') or -999) else '' }}">{{ rrisk.get('max_drawdown_pct') | round(1) }}%</div>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+      </div><!-- /cmp-inner -->
+
+      <div class="cmp-footer">
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          {% if rec.source == 'override' %}<span class="badge badge-override">Override</span>
+          {% elif rec.source == 'manual' %}<span class="badge badge-manual">Manual</span>
+          {% else %}<span class="badge badge-dynamic">Dynamic</span>{% endif %}
+          {% if rec.fund_house %}<span style="font-size:0.73rem;color:var(--text-tertiary);">{{ rec.fund_house }}</span>{% endif %}
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button class="btn btn-outline btn-sm"
+                  onclick="openOverrideModal('{{ fund.scheme_name|replace("'", "\\'") }}')">Change</button>
+          {% if rec.source == 'override' %}
+          <button class="btn btn-outline btn-sm"
+                  onclick="clearOverride('{{ fund.scheme_name|replace("'", "\\'") }}')">Reset</button>
+          {% endif %}
+          <button class="btn btn-outline btn-sm" style="color:#ef4444;border-color:rgba(239,68,68,0.3);"
+                  onclick="dismissRecommendation('{{ fund.scheme_name|replace("'", "\\'") }}')">Remove</button>
+        </div>
+      </div>
+    </div><!-- /cmp-card -->
+    {% endif %}{% endfor %}
+
+    {% elif client.get('recommendations_ready') %}
+    <div style="text-align:center;padding:3rem;color:var(--text-secondary);font-size:0.875rem;">
+      <div style="font-size:2rem;margin-bottom:0.75rem;">✦</div>
+      Your current funds are already top performers in their categories. No better alternatives found.
+    </div>
+    {% endif %}
+  </div><!-- /rec-content -->
+
+  <!-- Fund-wise 10-year projection chart -->
+  <div class="card mt-2 chart-animate" style="animation:fadeUp 0.4s 0.2s ease both;">
+    <div style="padding-bottom:0.85rem; margin-bottom:0.85rem; border-bottom:1px solid rgba(148,163,184,0.08);">
+      <div class="card-title" style="margin-bottom:0.2rem;">Fund-wise 10-Year Value Projection</div>
+      <p style="font-size:0.72rem;color:var(--text-secondary);margin:0;">Rolling 3yr avg CAGR compounded over 10 years. Green = recommended fund projection.</p>
+    </div>
+    <div id="fundProjWrap" style="overflow-y:auto;overflow-x:hidden;">
+      <canvas id="chartFundProjection"></canvas>
+    </div>
+  </div>
+
+  <!-- Returns bar chart -->
+  {% if rec_funds %}
+  <div class="card mt-2" style="animation:fadeUp 0.4s 0.25s ease both;">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem;">
+      <div class="card-title" style="margin:0;">Return — Current vs Recommended</div>
+      <div class="sim-mode-toggle" style="margin-bottom:0;">
+        <button class="sim-mode-btn" id="retBtn1yr" onclick="updateReturnsBar('1yr')">1 Year</button>
+        <button class="sim-mode-btn active" id="retBtn3yr" onclick="updateReturnsBar('3yr')">3 Year</button>
+        <button class="sim-mode-btn" id="retBtn5yr" onclick="updateReturnsBar('5yr')">5 Year</button>
+      </div>
+    </div>
+    <div style="height:{{ rec_funds|length * 52 if rec_funds|length > 5 else 280 }}px; min-height:220px;">
+      <canvas id="chartReturnsBar"></canvas>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Projected growth chart -->
+  <div class="card mt-2">
+    <div class="card-title">Projected Portfolio Growth — Current vs Recommended (10 Years)</div>
+    <div style="height:300px;">
+      <canvas id="chartProjection"></canvas>
+    </div>
+  </div>
+
+  <!-- Returns comparison table -->
+  <div class="card mt-2">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem;">
+      <div class="card-title" style="margin:0;">Returns Comparison</div>
+      <select id="returnsPeriod" onchange="updateReturnsTable(this.value)"
+              style="padding:.38rem .85rem;background:rgba(255,255,255,0.05);
+                     border:1px solid var(--border);border-radius:8px;
+                     font-size:.81rem;color:var(--text-primary);cursor:pointer;outline:none;">
+        <option value="1yr">1 Year</option>
+        <option value="3yr" selected>3 Year</option>
+        <option value="5yr">5 Year</option>
+      </select>
+    </div>
+    <div id="returnsTableWrap"></div>
+  </div>
+
+  <!-- ── Investment Simulator ── -->
+  <div class="sim-card mt-2">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.25rem;">
+      <div>
+        <div class="card-title" style="margin-bottom:0.2rem;">Investment Simulator</div>
+        <p style="font-size:0.72rem;color:var(--text-secondary);margin:0;">Add extra capital to your current or recommended portfolio and see the 10-year impact.</p>
+      </div>
+      <div class="sim-mode-toggle">
+        <button class="sim-mode-btn active" id="btnLumpsum" onclick="setSimMode('lumpsum')">Lumpsum</button>
+        <button class="sim-mode-btn" id="btnSip" onclick="setSimMode('sip')">Monthly SIP</button>
+      </div>
+    </div>
+
+    <div class="sim-controls">
+      <div class="sim-field">
+        <label id="simAmtLabel">Investment Amount (&#8377;)</label>
+        <input type="number" id="simAmount" value="100000" min="1000" step="1000" oninput="runSimulator()">
+      </div>
+      <div class="sim-field">
+        <label>Duration: <span id="simYrsLabel">10</span> years</label>
+        <input type="range" id="simYears" min="1" max="30" value="10" oninput="document.getElementById('simYrsLabel').textContent=this.value;runSimulator()">
+      </div>
+      <div class="sim-field">
+        <label>Compare against</label>
+        <select id="simBase" onchange="runSimulator()"
+                style="width:100%;padding:0.55rem 0.9rem;background:rgba(148,163,184,0.06);border:1px solid rgba(148,163,184,0.15);border-radius:10px;color:var(--text-primary);font-size:0.86rem;font-family:inherit;outline:none;">
+          <option value="both">Both portfolios</option>
+          <option value="current">Current only</option>
+          <option value="rec">Recommended only</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="height:280px;margin-bottom:1.25rem;">
+      <canvas id="chartSimulator"></canvas>
+    </div>
+
+    <div class="sim-result-grid">
+      <div class="sim-result-card cur">
+        <div class="src-title cur">Current Portfolio</div>
+        <div class="src-row"><span class="src-lbl">Invested</span><span class="src-val" id="simCurInvested">—</span></div>
+        <div class="src-row"><span class="src-lbl">Final Value</span><span class="src-val big" id="simCurFinal">—</span></div>
+        <div class="src-row"><span class="src-lbl">Total Gain</span><span class="src-val green" id="simCurGain">—</span></div>
+        <div class="src-row"><span class="src-lbl">Gain %</span><span class="src-val green" id="simCurGainPct">—</span></div>
+      </div>
+      <div class="sim-result-card rec">
+        <div class="src-title rec">Recommended Portfolio</div>
+        <div class="src-row"><span class="src-lbl">Invested</span><span class="src-val" id="simRecInvested">—</span></div>
+        <div class="src-row"><span class="src-lbl">Final Value</span><span class="src-val big" id="simRecFinal">—</span></div>
+        <div class="src-row"><span class="src-lbl">Total Gain</span><span class="src-val green" id="simRecGain">—</span></div>
+        <div class="src-row"><span class="src-lbl">Gain %</span><span class="src-val green" id="simRecGainPct">—</span></div>
+      </div>
+      <div class="sim-extra" id="simExtraCallout" style="display:none;">
+        <!-- filled by JS -->
+      </div>
+    </div>
+  </div>
+
+</div><!-- /section-recommended -->
+
+{% endif %}{# end if portfolio #}
+
+
+<!-- ════════════════ HISTORY MODAL ════════════════ -->
+{% if history %}
+<div class="modal-overlay" id="history-modal">
+  <div class="modal-box" style="max-width:720px;max-height:80vh;overflow-y:auto;">
+    <div class="flex-between mb-2">
+      <h2>Upload History</h2>
+      <button class="modal-close" onclick="document.getElementById('history-modal').classList.remove('active')">&times;</button>
+    </div>
+    {% for snap in history|reverse %}
+    <div class="card mb-1" style="padding:1rem;">
+      <div class="flex-between mb-1">
+        <strong style="font-size:0.85rem;color:var(--text-primary);">
+          {{ snap.uploaded_at[:10] }}&nbsp; {{ snap.uploaded_at[11:16] }}
+        </strong>
+        <span class="text-muted" style="font-size:0.75rem;">{{ snap.portfolio|length }} funds</span>
+      </div>
+      <table class="data-table" style="font-size:0.78rem;">
+        <thead>
+          <tr>
+            <th>Fund</th><th class="num">Invested</th>
+            <th class="num">Market Value</th><th class="num">Gain / Loss %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in snap.portfolio %}
+          <tr style="--i:{{ loop.index0 }};">
+            <td>{{ f.scheme_name[:40] }}</td>
+            <td class="num">{{ "{:,.0f}".format(f.invested_value) if f.invested_value else '—' }}</td>
+            <td class="num">{{ "{:,.0f}".format(f.market_value) if f.market_value else '—' }}</td>
+            <td class="num {{ 'text-green' if (f.gain_loss_pct or 0) >= 0 else 'text-red' }}">{{ f.gain_loss_pct or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+
+<!-- ════════════════ OVERRIDE MODAL ════════════════ -->
+<div class="modal-overlay" id="override-modal">
+  <div class="modal-box">
+    <div class="flex-between mb-2">
+      <h2>Change Recommendation</h2>
+      <button class="modal-close" onclick="document.getElementById('override-modal').classList.remove('active')">&times;</button>
+    </div>
+    <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:1rem;">
+      Changing for: <strong id="override-fund-name" style="color:var(--text-primary);"></strong>
+    </p>
+    <div class="form-group">
+      <label class="form-label">Search for a fund</label>
+      <input type="text" id="override-search" class="form-control"
+             placeholder="Type fund name…" oninput="searchFunds(this.value)" />
+    </div>
+    <div class="search-results" id="override-results"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:1rem;">
+      <button class="btn btn-outline" onclick="document.getElementById('override-modal').classList.remove('active')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+// =========================================================
+// Tab switching
+// =========================================================
+function switchTab(name) {
+  document.querySelectorAll('.dash-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab-pill').forEach(p => p.classList.remove('active'));
+  document.getElementById('section-' + name).classList.add('active');
+  document.querySelector('[data-tab="' + name + '"]').classList.add('active');
+  // Re-trigger stagger animation for newly visible tables
+  setTimeout(() => {
+    document.querySelectorAll('#section-' + name + ' .data-table tbody tr').forEach((tr, i) => {
+      tr.style.animation = 'none';
+      tr.offsetHeight;
+      tr.style.animation = `fadeUp 0.4s ease ${i * 0.035}s both`;
+    });
+  }, 20);
+}
+
+// =========================================================
+// Chart data
+// =========================================================
+const D         = {{ dashboard_json | safe }};
+const charts    = D.charts;
+const PORTFOLIO = {{ portfolio | tojson }};
+
+Chart.defaults.font.family = "'Inter', 'Segoe UI', system-ui, sans-serif";
+Chart.defaults.font.size   = 11;
+Chart.defaults.color       = '#94a3b8';
+Chart.defaults.borderColor = 'rgba(148,163,184,0.09)';
+
+const PALETTE = [
+  '#00d4ff','#7c3aed','#10b981','#f59e0b','#ef4444',
+  '#8b5cf6','#06b6d4','#34d399','#fbbf24','#f87171',
+  '#a78bfa','#67e8f9','#6ee7b7','#fde68a','#fca5a5',
+];
+
+const gridOpts = {
+  x: { grid: { color: 'rgba(148,163,184,0.07)' }, ticks: { color: '#64748b' } },
+  y: { grid: { color: 'rgba(148,163,184,0.07)' }, ticks: { color: '#64748b' } },
+};
+
+// ── Portfolio Allocation Donut ──
+new Chart(document.getElementById('chartAllocation'), {
+  type: 'doughnut',
+  data: {
+    labels: charts.portfolio_allocation.labels,
+    datasets: [{
+      data: charts.portfolio_allocation.values,
+      backgroundColor: PALETTE,
+      borderWidth: 2,
+      borderColor: 'rgba(13,20,36,0.8)',
+      hoverOffset: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    cutout: '68%',
+    plugins: {
+      legend: {
+        position: 'right',
+        labels: { boxWidth: 8, padding: 10, color: '#94a3b8', font: { size: 10 } }
+      },
+      tooltip: { callbacks: { label: ctx => {
+        const total = ctx.dataset.data.reduce((a,b) => a+b, 0);
+        return ` ${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')} (${((ctx.parsed/total)*100).toFixed(1)}%)`;
+      }}}
+    }
+  }
+});
+
+// ── Sector Exposure Donut ──
+(function() {
+  const secEl = document.getElementById('chartSectorExposure');
+  if (!secEl) return;
+  const secLabels = charts.sector_exposure.labels || [];
+  const secValues = charts.sector_exposure.values || [];
+  const secTotal  = secValues.reduce((a,b) => a+b, 0);
+  new Chart(secEl, {
+    type: 'doughnut',
+    data: {
+      labels: secLabels,
+      datasets: [{ data: secValues, backgroundColor: PALETTE, borderWidth: 2, borderColor: 'rgba(13,20,36,0.85)', hoverOffset: 8 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '68%',
+      animation: { animateRotate: true, duration: 900 },
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: {
+            boxWidth: 8, padding: 10, font: { size: 10 },
+            generateLabels: chart => {
+              const ds = chart.data.datasets[0];
+              return chart.data.labels.map((lbl, i) => ({
+                text: `${lbl}  ${secTotal ? ((ds.data[i]/secTotal)*100).toFixed(1) : 0}%`,
+                fillStyle: ds.backgroundColor[i],
+                fontColor: ds.backgroundColor[i],
+                hidden: false, index: i,
+              }));
+            }
+          }
+        },
+        tooltip: { callbacks: { label: ctx => {
+          const pct = secTotal ? ((ctx.parsed/secTotal)*100).toFixed(1) : 0;
+          return ` ${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')} (${pct}%)`;
+        }}}
+      }
+    }
+  });
+})();
+
+// ── Category Exposure Donut ──
+(function() {
+  const catEl = document.getElementById('chartCategoryExposure');
+  if (!catEl) return;
+  const rawLabels = charts.category_exposure.labels || [];
+  const rawValues = charts.category_exposure.values || [];
+  const labels = rawLabels.map(l => l.replace(/^(Equity|Debt|Hybrid|Other|Solution|Index|ELSS)\s+Scheme\s*-\s*/i, '').trim());
+  const total   = rawValues.reduce((a,b) => a+b, 0);
+  new Chart(catEl, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: rawValues,
+        backgroundColor: PALETTE,
+        borderWidth: 2,
+        borderColor: 'rgba(13,20,36,0.85)',
+        hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '68%',
+      animation: { animateRotate: true, duration: 900 },
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: {
+            boxWidth: 8, padding: 10, font: { size: 10 },
+            generateLabels: chart => {
+              const ds = chart.data.datasets[0];
+              return chart.data.labels.map((lbl, i) => ({
+                text: `${lbl}  ${total ? ((ds.data[i]/total)*100).toFixed(1) : 0}%`,
+                fillStyle: ds.backgroundColor[i],
+                fontColor: ds.backgroundColor[i],
+                hidden: false, index: i,
+              }));
+            }
+          }
+        },
+        tooltip: { callbacks: { label: ctx => {
+          const pct = total ? ((ctx.parsed/total)*100).toFixed(1) : 0;
+          return ` ${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')} (${pct}%)`;
+        }}}
+      }
+    }
+  });
+})();
+
+// ── Projected Growth (Line with shaded gap) ──
+new Chart(document.getElementById('chartProjection'), {
+  type: 'line',
+  data: {
+    labels: charts.projection.years.map(y => 'Year ' + y),
+    datasets: [
+      {
+        label: `Current Funds (${charts.projection.current_cagr}% CAGR)`,
+        data: charts.projection.current_values,
+        borderColor: '#64748b',
+        backgroundColor: 'rgba(100,116,139,0.10)',
+        fill: true, tension: 0.4,
+        pointRadius: 3, pointHoverRadius: 5,
+        borderWidth: 2,
+        borderDash: [4, 3],
+      },
+      {
+        label: `Recommended (${charts.projection.rec_cagr}% CAGR)`,
+        data: charts.projection.recommended_values,
+        borderColor: '#00d4ff',
+        backgroundColor: 'rgba(0,212,255,0.08)',
+        fill: '-1',
+        tension: 0.4,
+        pointRadius: 3, pointHoverRadius: 5,
+        borderWidth: 2.5,
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { position: 'top', labels: { color: '#94a3b8', boxWidth: 10, padding: 14 } },
+      tooltip: { callbacks: { label: ctx =>
+        ` ${ctx.dataset.label.split('(')[0].trim()}: ₹${ctx.parsed.y.toLocaleString('en-IN', {maximumFractionDigits:0})}`
+      }}
+    },
+    scales: {
+      x: { ...gridOpts.x },
+      y: { ...gridOpts.y, ticks: { ...gridOpts.y.ticks, callback: v =>
+        '₹'+(v>=1e7?(v/1e7).toFixed(1)+'Cr':v>=1e5?(v/1e5).toFixed(1)+'L':(v/1e3).toFixed(0)+'K')
+      }}
+    }
+  }
+});
+
+// ── Gain / Loss per Fund (Section 1, horizontal bar) ──
+new Chart(document.getElementById('chartGainLoss'), {
+  type: 'bar',
+  data: {
+    labels: charts.gain_loss_per_fund.labels,
+    datasets: [{
+      label: 'Gain / Loss (₹)',
+      data:   charts.gain_loss_per_fund.values,
+      backgroundColor: charts.gain_loss_per_fund.colors,
+      borderRadius: 4,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => {
+        const v = ctx.parsed.x;
+        return ` ₹${Math.abs(v).toLocaleString('en-IN')} ${v >= 0 ? 'gain' : 'loss'}`;
+      }}}
+    },
+    scales: {
+      x: { ...gridOpts.x, ticks: { ...gridOpts.x.ticks, callback: v =>
+        (v < 0 ? '−' : '') + '₹' + (Math.abs(v) >= 1e5 ? (Math.abs(v)/1e5).toFixed(1)+'L' : (Math.abs(v)/1e3).toFixed(0)+'K')
+      }},
+      y: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 10 } } }
+    }
+  }
+});
+
+// ── Invested vs Current per Fund (Section 1, grouped bar) ──
+new Chart(document.getElementById('chartInvestedCurrent'), {
+  type: 'bar',
+  data: {
+    labels: charts.invested_vs_current.labels,
+    datasets: [
+      { label: 'Invested', data: charts.invested_vs_current.invested, backgroundColor: 'rgba(100,116,139,0.45)', borderRadius: 4 },
+      { label: 'Current',  data: charts.invested_vs_current.current,  backgroundColor: 'rgba(0,212,255,0.75)',   borderRadius: 4 },
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: 'top', labels: { color: '#94a3b8', boxWidth: 10, padding: 14 } } },
+    scales: {
+      x: { ...gridOpts.x, ticks: { ...gridOpts.x.ticks, maxRotation: 32, font: { size: 10 } } },
+      y: { ...gridOpts.y, ticks: { ...gridOpts.y.ticks, callback: v =>
+        '₹' + (v >= 1e5 ? (v/1e5).toFixed(1)+'L' : (v/1e3).toFixed(0)+'K')
+      }}
+    }
+  }
+});
+
+// ── Returns Comparison bar chart (Section 2) ──
+(function () {
+  const rcRaw = {{ (dashboard_data.charts.returns_comparison.funds or []) | tojson }};
+  const el    = document.getElementById('chartReturnsBar');
+  if (!el || !rcRaw.length) return;
+  const shortName = s => s.split(' ').slice(0,3).join(' ');
+
+  const _rbChart = new Chart(el, {
+    type: 'bar',
+    data: {
+      labels: rcRaw.map(f => shortName(f.current_name)),
+      datasets: [
+        {
+          label: 'Current — 3yr',
+          data:  rcRaw.map(f => f.current['3yr']),
+          backgroundColor: 'rgba(100,116,139,0.5)',
+          borderRadius: 4,
+        },
+        {
+          label: 'Recommended — 3yr',
+          data:  rcRaw.map(f => f.rec['3yr']),
+          backgroundColor: 'rgba(16,185,129,0.82)',
+          borderRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top', labels: { color: '#94a3b8', boxWidth: 10, padding: 14 } },
+        tooltip: { callbacks: { label: ctx =>
+          ` ${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(1) + '%' : '—'}`
+        }}
+      },
+      scales: {
+        x: { ...gridOpts.x, ticks: { ...gridOpts.x.ticks, maxRotation: 30, font: { size: 10 } } },
+        y: { ...gridOpts.y, ticks: { ...gridOpts.y.ticks, callback: v => v + '%' } }
+      }
+    }
+  });
+
+  window.updateReturnsBar = function(period) {
+    _rbChart.data.datasets[0].data  = rcRaw.map(f => f.current[period]);
+    _rbChart.data.datasets[0].label = 'Current — ' + period;
+    _rbChart.data.datasets[1].data  = rcRaw.map(f => f.rec[period]);
+    _rbChart.data.datasets[1].label = 'Recommended — ' + period;
+    _rbChart.update();
+    ['1yr','3yr','5yr'].forEach(p => {
+      const btn = document.getElementById('retBtn' + p);
+      if (btn) btn.classList.toggle('active', p === period);
+    });
+  };
+})();
+
+// ── Returns comparison table ──
+(function () {
+  const rcFunds = {{ (dashboard_data.charts.returns_comparison.funds or []) | tojson }};
+  const fmt = v => v != null ? v + '%' : '—';
+
+  window.updateReturnsTable = function(period) {
+    const wrap = document.getElementById('returnsTableWrap');
+    if (!rcFunds || !rcFunds.length) {
+      wrap.innerHTML = '<p style="padding:1.25rem;font-size:.85rem;color:var(--text-secondary);">No recommendations yet — comparison will appear after recommendations load.</p>';
+      return;
+    }
+    const rows = rcFunds.map((f, idx) => {
+      const cur  = f.current[period];
+      const rec  = f.rec[period];
+      const diff = (cur != null && rec != null) ? +(rec - cur).toFixed(2) : null;
+      const diffBadge = diff != null
+        ? `<span class="badge ${diff >= 0 ? 'badge-matched' : 'badge-notfound'}">${diff >= 0 ? '+' + diff : diff}%</span>`
+        : '<span style="color:var(--text-tertiary)">—</span>';
+      return `<tr style="--i:${idx};">
+        <td style="max-width:250px;">
+          <div style="font-weight:600;font-size:.82rem;color:var(--text-primary);">${f.current_name}</div>
+          <div style="font-size:.7rem;color:var(--text-secondary);">Current holding</div>
+        </td>
+        <td class="num" style="font-size:.95rem;font-weight:700;color:var(--text-primary);">${fmt(cur)}</td>
+        <td style="text-align:center;color:var(--text-tertiary);font-size:1.1rem;padding:0 .4rem;">&#8594;</td>
+        <td style="max-width:250px;">
+          <div style="font-weight:600;font-size:.82rem;color:var(--accent);">${f.rec_name}</div>
+          <div style="font-size:.7rem;color:var(--text-secondary);">Recommended</div>
+        </td>
+        <td class="num" style="font-size:.95rem;font-weight:700;color:#34d399;">${fmt(rec)}</td>
+        <td class="num">${diffBadge}</td>
+      </tr>`;
+    }).join('');
+    wrap.innerHTML = `<table class="data-table">
+      <thead><tr>
+        <th>Current Fund</th><th class="num">Return</th><th></th>
+        <th>Recommended Fund</th><th class="num">Return</th><th class="num">&#916;</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+    wrap.querySelectorAll('tbody tr').forEach((tr, i) => {
+      tr.style.animationDelay = (i * 0.04) + 's';
+      tr.style.opacity = '';
+    });
+  };
+  updateReturnsTable('3yr');
+})();
+
+// =========================================================
+// Fund-wise 10-Year Projection Chart (horizontal grouped bar)
+// =========================================================
+(function() {
+  const projEl = document.getElementById('chartFundProjection');
+  if (!projEl || !PORTFOLIO.length) return;
+
+  const labels = [], currVals = [], recVals = [];
+  PORTFOLIO.forEach(f => {
+    const risk   = f.risk || {};
+    const ret    = f.returns || {};
+    const currR  = risk.rolling_3yr_avg || ret['3yr'] || ret['5yr'] || ret['1yr'] || 8;
+    const mv     = f.market_value || 0;
+    const curr10 = Math.round(mv * Math.pow(1 + currR/100, 10));
+
+    let rec10 = curr10;
+    if (f.recommendation) {
+      const rr = f.recommendation.risk || {};
+      const rret = f.recommendation.returns || {};
+      const recR = rr.rolling_3yr_avg || rret['3yr'] || rret['5yr'] || currR;
+      rec10 = Math.round(mv * Math.pow(1 + recR/100, 10));
+    }
+
+    const name = (f.matched_name || f.scheme_name || '').split(' ').slice(0,4).join(' ');
+    labels.push(name);
+    currVals.push(curr10);
+    recVals.push(rec10);
+  });
+
+  // Dynamic height based on fund count
+  const barH = Math.max(320, PORTFOLIO.length * 58);
+  const wrap = document.getElementById('fundProjWrap');
+  if (wrap) { wrap.style.height = barH + 'px'; projEl.style.height = barH + 'px'; }
+
+  new Chart(projEl, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: '10yr — Current',
+          data: currVals,
+          backgroundColor: 'rgba(100,116,139,0.55)',
+          borderColor: 'rgba(100,116,139,0.9)',
+          borderWidth: 1.5,
+          borderRadius: 5,
+        },
+        {
+          label: '10yr — Recommended',
+          data: recVals,
+          backgroundColor: 'rgba(16,185,129,0.55)',
+          borderColor: 'rgba(16,185,129,0.9)',
+          borderWidth: 1.5,
+          borderRadius: 5,
+        }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      animation: {
+        delay: ctx => ctx.datasetIndex * 200 + ctx.dataIndex * 55,
+        duration: 700,
+        easing: 'easeOutCubic',
+      },
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 10, padding: 14, color: '#94a3b8', font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => {
+          const v = ctx.parsed.x;
+          return ` ${ctx.dataset.label}: ₹${v >= 1e7 ? (v/1e7).toFixed(2)+'Cr' : (v/1e5).toFixed(1)+'L'}`;
+        }}}
+      },
+      scales: {
+        x: {
+          ticks: { color:'#94a3b8', font:{size:10}, callback: v => v >= 1e7 ? (v/1e7).toFixed(1)+'Cr' : (v/1e5).toFixed(0)+'L' },
+          grid: { color:'rgba(148,163,184,0.07)' },
+        },
+        y: { ticks: { color:'#94a3b8', font:{size:10} }, grid: { display:false } }
+      }
+    }
+  });
+})();
+
+// =========================================================
+// Investment Simulator
+// =========================================================
+let simMode = 'lumpsum';
+let simChart = null;
+
+// Weighted avg CAGRs from projection data
+const SIM_CURR_CAGR = parseFloat(charts.projection.current_cagr)  || 10;
+const SIM_REC_CAGR  = parseFloat(charts.projection.rec_cagr)      || 12;
+
+function setSimMode(mode) {
+  simMode = mode;
+  document.getElementById('btnLumpsum').classList.toggle('active', mode === 'lumpsum');
+  document.getElementById('btnSip').classList.toggle('active', mode === 'sip');
+  document.getElementById('simAmtLabel').textContent =
+    mode === 'lumpsum' ? 'Investment Amount (₹)' : 'Monthly SIP Amount (₹)';
+  runSimulator();
+}
+
+function calcFV(mode, amount, cagr, years) {
+  if (mode === 'lumpsum') {
+    return amount * Math.pow(1 + cagr/100, years);
+  } else {
+    const r = cagr / 12 / 100;
+    const n = years * 12;
+    return r > 0 ? amount * ((Math.pow(1+r,n) - 1) / r) * (1+r) : amount * n;
+  }
+}
+
+function totalInvested(mode, amount, years) {
+  return mode === 'lumpsum' ? amount : amount * years * 12;
+}
+
+function fmtInr(v) {
+  if (v >= 1e7)  return '₹' + (v/1e7).toFixed(2)  + ' Cr';
+  if (v >= 1e5)  return '₹' + (v/1e5).toFixed(2)  + ' L';
+  return '₹' + Math.round(v).toLocaleString('en-IN');
+}
+
+function runSimulator() {
+  const amount = parseFloat(document.getElementById('simAmount').value) || 100000;
+  const years  = parseInt(document.getElementById('simYears').value)    || 10;
+  const base   = document.getElementById('simBase').value;
+
+  // Year-by-year data for line chart
+  const yearLabels = Array.from({length: years+1}, (_,i) => 'Yr ' + i);
+  const curData    = yearLabels.map((_,i) => Math.round(calcFV(simMode, amount, SIM_CURR_CAGR, i)));
+  const recData    = yearLabels.map((_,i) => Math.round(calcFV(simMode, amount, SIM_REC_CAGR,  i)));
+
+  const datasets = [];
+  if (base !== 'rec')
+    datasets.push({ label: `Current (${SIM_CURR_CAGR}% CAGR)`, data: curData, borderColor: '#64748b', backgroundColor:'rgba(100,116,139,0.08)', fill:true, tension:0.4, pointRadius:2, borderWidth:2, borderDash:[5,3] });
+  if (base !== 'current')
+    datasets.push({ label: `Recommended (${SIM_REC_CAGR}% CAGR)`, data: recData, borderColor:'#10b981', backgroundColor:'rgba(16,185,129,0.09)', fill:true, tension:0.4, pointRadius:2, borderWidth:2.5 });
+
+  const simEl = document.getElementById('chartSimulator');
+  if (simChart) {
+    simChart.data.labels   = yearLabels;
+    simChart.data.datasets = datasets;
+    simChart.update('active');
+  } else if (simEl) {
+    simChart = new Chart(simEl, {
+      type: 'line',
+      data: { labels: yearLabels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode:'index', intersect:false },
+        animation: { duration: 700, easing: 'easeOutCubic' },
+        plugins: {
+          legend: { position:'top', labels: { boxWidth:10, padding:14, color:'#94a3b8', font:{size:11} } },
+          tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmtInr(ctx.parsed.y)}` } }
+        },
+        scales: {
+          x: { ticks:{ color:'#94a3b8', font:{size:10} }, grid:{ color:'rgba(148,163,184,0.07)' } },
+          y: { ticks:{ color:'#94a3b8', font:{size:10}, callback: v => fmtInr(v) }, grid:{ color:'rgba(148,163,184,0.07)' } }
+        }
+      }
+    });
+  }
+
+  // Result cards
+  const totalInv  = totalInvested(simMode, amount, years);
+  const curFinal  = calcFV(simMode, amount, SIM_CURR_CAGR, years);
+  const recFinal  = calcFV(simMode, amount, SIM_REC_CAGR,  years);
+  const curGain   = curFinal - totalInv;
+  const recGain   = recFinal - totalInv;
+  const curGainPct = ((curGain / totalInv) * 100).toFixed(1);
+  const recGainPct = ((recGain / totalInv) * 100).toFixed(1);
+
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  set('simCurInvested', fmtInr(totalInv));
+  set('simCurFinal',    fmtInr(curFinal));
+  set('simCurGain',    (curGain >= 0 ? '+' : '') + fmtInr(curGain));
+  set('simCurGainPct', (curGain >= 0 ? '+' : '') + curGainPct + '%');
+  set('simRecInvested', fmtInr(totalInv));
+  set('simRecFinal',    fmtInr(recFinal));
+  set('simRecGain',    (recGain >= 0 ? '+' : '') + fmtInr(recGain));
+  set('simRecGainPct', (recGain >= 0 ? '+' : '') + recGainPct + '%');
+
+  const extra    = recFinal - curFinal;
+  const callout  = document.getElementById('simExtraCallout');
+  if (callout) {
+    if (extra > 0) {
+      callout.style.display = '';
+      callout.innerHTML = `By switching to recommended funds, you gain an extra <strong>${fmtInr(extra)}</strong> over ${years} years (${((extra/curFinal)*100).toFixed(1)}% more)`;
+    } else {
+      callout.style.display = 'none';
+    }
+  }
+}
+
+// Init simulator on load
+runSimulator();
+
+// =========================================================
+// Shared helper — best available return for a fund
+// =========================================================
+function _fundReturn(f) {
+  const r   = f.risk || {};
+  const ret = f.returns || {};
+  if (r.rolling_3yr_avg != null) return r.rolling_3yr_avg;
+  if (ret['3yr']        != null) return ret['3yr'];
+  if (ret['5yr']        != null) return ret['5yr'];
+  if (ret['1yr']        != null) return ret['1yr'];
+  return f.gain_loss_pct || 0;
+}
+function _riskCol(vol) {
+  if (vol == null) return '#64748b';
+  if (vol > 20)   return '#ef4444';
+  if (vol > 12)   return '#f59e0b';
+  return '#10b981';
+}
+function _shortName(f) {
+  return (f.matched_name || f.scheme_name || '').split(' ').slice(0, 4).join(' ');
+}
+
+// =========================================================
+// Chart 1 — Performance Ranking (high → low)
+// =========================================================
+(function() {
+  const el = document.getElementById('chartPerfRank');
+  if (!el) return;
+
+  const sorted = [...PORTFOLIO].sort((a, b) => _fundReturn(b) - _fundReturn(a));
+  const labels = sorted.map(_shortName);
+  const data   = sorted.map(_fundReturn);
+  const colors = data.map(v => v >= 0 ? 'rgba(16,185,129,0.82)' : 'rgba(239,68,68,0.82)');
+
+  // Inline annotation plugin — draw Sharpe ratio after each bar
+  const perfAnnotations = {
+    id: 'perfAnnotations',
+    afterDatasetsDraw(chart) {
+      const { ctx, scales: { x, y } } = chart;
+      sorted.forEach((f, i) => {
+        const r = f.risk || {};
+        const ret = data[i];
+        if (ret == null) return;
+        const xPx = x.getPixelForValue(ret);
+        const yPx = y.getPixelForValue(i);
+        const parts = [];
+        if (r.sharpe_ratio != null) parts.push(`Quality: ${r.sharpe_ratio.toFixed(1)}`);
+        if ((f.returns||{})['1yr'] != null) parts.push(`1yr: ${f.returns['1yr'].toFixed(1)}%`);
+        if (!parts.length) return;
+        ctx.save();
+        ctx.fillStyle = 'rgba(148,163,184,0.55)';
+        ctx.font = '9px Inter, system-ui, sans-serif';
+        ctx.textAlign = ret >= 0 ? 'left' : 'right';
+        const offset = ret >= 0 ? 5 : -5;
+        ctx.fillText(parts.join(' · '), xPx + offset, yPx + 4);
+        ctx.restore();
+      });
+    }
+  };
+
+  new Chart(el, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data, backgroundColor: colors,
+        borderRadius: 5, borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      layout: { padding: { right: 80 } },
+      animation: { delay: ctx => ctx.dataIndex * 55, duration: 600, easing: 'easeOutCubic' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => sorted[items[0].dataIndex].matched_name || sorted[items[0].dataIndex].scheme_name || '',
+            label: ctx => {
+              const f = sorted[ctx.dataIndex];
+              const r = f.risk || {};
+              const ret = f.returns || {};
+              const rv  = ctx.parsed.x;
+              const lines = [];
+
+              const retGrade = rv >= 18 ? 'Excellent' : rv >= 12 ? 'Good' : rv >= 8 ? 'Average' : rv >= 0 ? 'Below average' : 'Negative';
+              lines.push(` 3yr return: ${rv.toFixed(1)}%  (${retGrade})`);
+              if (ret['1yr'] != null) lines.push(` 1yr: ${ret['1yr'].toFixed(1)}%`);
+              if (ret['5yr'] != null) lines.push(` 5yr: ${ret['5yr'].toFixed(1)}%`);
+
+              if (r.volatility_annual != null) {
+                const vol = r.volatility_annual;
+                const stability = vol > 20 ? 'High — prices swing frequently' : vol > 12 ? 'Moderate — some price movement' : 'Low — relatively stable';
+                lines.push(` Price stability: ${stability}`);
+              }
+              if (r.max_drawdown_pct != null) {
+                lines.push(` Worst 3yr drop: ${r.max_drawdown_pct.toFixed(1)}%  (maximum fall from peak)`);
+              }
+              if (r.sharpe_ratio != null) {
+                const sh = r.sharpe_ratio;
+                const shLabel = sh > 1 ? 'Good — return justifies risk' : sh > 0.5 ? 'Fair' : 'Weak — risk outweighs return';
+                lines.push(` Return vs risk: ${shLabel}  (${sh.toFixed(2)})`);
+              }
+              if (f.category) lines.push(` Category: ${f.category.replace(/^(Equity|Debt|Hybrid|Other|Solution|Index|ELSS)\s+Scheme\s*-\s*/i,'')}`);
+              return lines;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => v + '%' }, grid: { color: 'rgba(148,163,184,0.07)' } },
+        y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } }
+      }
+    },
+    plugins: [perfAnnotations]
+  });
+})();
+
+// =========================================================
+// Chart 2 — Risk Ranking (high → low volatility)
+// =========================================================
+(function() {
+  const el = document.getElementById('chartRiskRank');
+  if (!el) return;
+
+  const sorted = [...PORTFOLIO].sort((a, b) => {
+    const va = (a.risk || {}).volatility_annual;
+    const vb = (b.risk || {}).volatility_annual;
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return vb - va;
+  });
+
+  const labels = sorted.map(_shortName);
+  const data   = sorted.map(f => (f.risk || {}).volatility_annual);
+  const colors = data.map(v => _riskCol(v) + 'cc');
+
+  // Inline annotation — draw max drawdown after each bar
+  const riskAnnotations = {
+    id: 'riskAnnotations',
+    afterDatasetsDraw(chart) {
+      const { ctx, scales: { x, y } } = chart;
+      sorted.forEach((f, i) => {
+        const r = f.risk || {};
+        const vol = data[i];
+        if (vol == null) return;
+        const xPx = x.getPixelForValue(vol);
+        const yPx = y.getPixelForValue(i);
+        const parts = [];
+        if (r.max_drawdown_pct != null) parts.push(`Worst drop: ${r.max_drawdown_pct.toFixed(1)}%`);
+        if (r.sharpe_ratio     != null) parts.push(`Quality: ${r.sharpe_ratio.toFixed(1)}`);
+        if (!parts.length) return;
+        ctx.save();
+        ctx.fillStyle = 'rgba(148,163,184,0.55)';
+        ctx.font = '9px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(parts.join(' · '), xPx + 5, yPx + 4);
+        ctx.restore();
+      });
+    }
+  };
+
+  new Chart(el, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data, backgroundColor: colors,
+        borderRadius: 5, borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      layout: { padding: { right: 100 } },
+      animation: { delay: ctx => ctx.dataIndex * 55, duration: 600, easing: 'easeOutCubic' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => sorted[items[0].dataIndex].matched_name || sorted[items[0].dataIndex].scheme_name || '',
+            label: ctx => {
+              const f = sorted[ctx.dataIndex];
+              const r = f.risk || {};
+              const vol = ctx.parsed.x;
+              const ret = _fundReturn(f);
+              const lines = [];
+
+              const riskLabel = vol > 20 ? 'High — large price swings' : vol > 12 ? 'Moderate — some fluctuation' : 'Low — price is relatively stable';
+              lines.push(` Volatility: ${vol.toFixed(1)}%  →  ${riskLabel}`);
+              lines.push(`   Lower is better. High volatility means the fund's value can drop sharply before recovering.`);
+
+              if (r.max_drawdown_pct != null) {
+                const dd = r.max_drawdown_pct;
+                const ddLabel = dd < -25 ? 'Steep — significant loss at worst' : dd < -15 ? 'Moderate' : 'Mild — well managed on downside';
+                lines.push(` Worst 3yr drop: ${dd.toFixed(1)}%  (${ddLabel})`);
+              }
+              if (r.sharpe_ratio != null) {
+                const sh = r.sharpe_ratio;
+                const shLabel = sh > 1 ? 'Good — returns justify the risk' : sh > 0.5 ? 'Fair' : 'Weak — risk not well rewarded';
+                lines.push(` Return vs risk: ${shLabel}  (${sh.toFixed(2)})`);
+              }
+              if (ret != null) lines.push(` 3yr return: ${ret.toFixed(1)}%`);
+              if (f.category) lines.push(` Category: ${f.category.replace(/^(Equity|Debt|Hybrid|Other|Solution|Index|ELSS)\s+Scheme\s*-\s*/i,'')}`);
+              return lines;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => v + '%' }, grid: { color: 'rgba(148,163,184,0.07)' } },
+        y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } }
+      }
+    },
+    plugins: [riskAnnotations]
+  });
+})();
+
+// =========================================================
+// Fund Concern Matrix — 2×2 quadrant (no chart.js needed)
+// Axes: Return (low/high) vs Risk (low/high)
+// =========================================================
+(function() {
+  const wrap = document.getElementById('concernMatrix');
+  if (!wrap) return;
+
+  // Compute medians to split into high/low quadrants
+  const rets  = PORTFOLIO.map(_fundReturn).sort((a,b) => a-b);
+  const vols  = PORTFOLIO.map(f => (f.risk||{}).volatility_annual).filter(v=>v!=null).sort((a,b)=>a-b);
+  const medRet = rets[Math.floor(rets.length/2)] ?? 10;
+  const medVol = vols[Math.floor(vols.length/2)] ?? 15;
+
+  // Assign each fund to a quadrant
+  const q = { review:[], monitor:[], watch:[], ideal:[] };
+  PORTFOLIO.forEach(f => {
+    const ret = _fundReturn(f);
+    const vol = (f.risk||{}).volatility_annual;
+    const highReturn = ret >= medRet;
+    const highRisk   = vol == null ? false : vol >= medVol;
+    if      (!highReturn && highRisk)  q.review.push({f, ret, vol});
+    else if  (highReturn && highRisk)  q.monitor.push({f, ret, vol});
+    else if  (!highReturn && !highRisk) q.watch.push({f, ret, vol});
+    else                               q.ideal.push({f, ret, vol});
+  });
+
+  function chip(item, cls) {
+    const name = item.f.matched_name || item.f.scheme_name || '';
+    const ret  = item.ret;
+    const vol  = item.vol;
+    return `<div class="fund-chip chip-${cls}" style="animation-delay:${Math.random()*0.3}s">
+      <span>${name.length > 34 ? name.slice(0,34)+'…' : name}</span>
+      <span class="fund-chip-meta">${ret >= 0?'+':''}${ret.toFixed(1)}% return${vol!=null?' · '+vol.toFixed(1)+'% vol':''}</span>
+    </div>`;
+  }
+
+  const QUAD_COLOR = {review:'#ef4444', monitor:'#f59e0b', watch:'#94a3b8', ideal:'#10b981'};
+
+  function quadrant(title, subtitle, icon, cls, items) {
+    const color = QUAD_COLOR[cls];
+    const empty = items.length === 0
+      ? `<span style="font-size:0.68rem;color:var(--text-tertiary);font-style:italic;">No funds in this zone</span>`
+      : '';
+    return `<div class="cq q-${cls}">
+      <div>
+        <div class="cq-label" style="color:${color};display:flex;align-items:center;">${icon}${title}</div>
+        <div style="font-size:0.62rem;color:var(--text-tertiary);margin-bottom:0.5rem;">${subtitle}</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+        ${items.map(i => chip(i, cls)).join('') || empty}
+      </div>
+    </div>`;
+  }
+
+  const colHeaders = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0;margin-bottom:0;">
+    <div style="text-align:center;font-size:0.62rem;color:var(--text-tertiary);padding:0.3rem 0.5rem;background:rgba(148,163,184,0.04);border-bottom:1px solid rgba(148,163,184,0.1);border-right:1px solid rgba(148,163,184,0.1);border-radius:10px 0 0 0;">Low Return</div>
+    <div style="text-align:center;font-size:0.62rem;color:var(--text-tertiary);padding:0.3rem 0.5rem;background:rgba(148,163,184,0.04);border-bottom:1px solid rgba(148,163,184,0.1);border-radius:0 10px 0 0;">High Return</div>
+  </div>`;
+
+  wrap.innerHTML = `
+    ${colHeaders}
+    <div class="concern-grid">
+      ${quadrant('Review', 'High risk · low return — needs attention', '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;margin-right:5px;vertical-align:middle;flex-shrink:0;"></span>', 'review', q.review)}
+      ${quadrant('Monitor', 'High risk · high return — watch the risk', '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:5px;vertical-align:middle;flex-shrink:0;"></span>', 'monitor', q.monitor)}
+      ${quadrant('Watch', 'Low risk · low return — consider rebalancing', '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;margin-right:5px;vertical-align:middle;flex-shrink:0;"></span>', 'watch', q.watch)}
+      ${quadrant('Ideal', 'Low risk · high return — best of both', '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;margin-right:5px;vertical-align:middle;flex-shrink:0;"></span>', 'ideal', q.ideal)}
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:0.61rem;color:var(--text-tertiary);margin-top:0.5rem;padding:0 0.5rem;">
+      <span>← Low Return</span>
+      <span>Midpoints: Return ${medRet.toFixed(1)}%  ·  Volatility ${medVol.toFixed(1)}%</span>
+      <span>High Return →</span>
+    </div>`;
+})();
+
+// =========================================================
+// Portfolio Stress Test
+// =========================================================
+(function() {
+  const totalMV  = {{ dashboard_data.summary.total_market_value }};
+  const cagr     = {{ dashboard_data.charts.projection.current_cagr }} / 100;
+
+  function fmtVal(v) {
+    if (v >= 10000000) return '₹' + (v/10000000).toFixed(2) + ' Cr';
+    if (v >= 100000)   return '₹' + (v/100000).toFixed(1) + 'L';
+    return '₹' + Math.round(v).toLocaleString('en-IN');
+  }
+
+  // Estimate each fund's drop sensitivity based on its volatility profile
+  function fundDropPct(fund, scenarioDrop) {
+    const r   = fund.risk || {};
+    const vol = r.volatility_annual;
+    // multiplier: high-vol funds fall more, debt funds barely move
+    const mult = vol == null ? 0.70         // unknown — conservative equity assumption
+               : vol > 20   ? 1.35          // small/mid cap — amplified swing
+               : vol > 12   ? 0.95          // large cap / hybrid — roughly market-like
+               :               0.20;         // debt / liquid — very muted
+    const raw = Math.abs(scenarioDrop) * mult;
+    // Cap at the fund's own historical max drawdown (if available)
+    const cap = r.max_drawdown_pct != null ? Math.abs(r.max_drawdown_pct) : 70;
+    return Math.min(raw, cap);
+  }
+
+  function riskBadge(vol) {
+    if (vol == null) return '<span style="color:#94a3b8;font-size:0.72rem;">Unknown</span>';
+    if (vol > 20) return '<span style="color:#ef4444;font-size:0.72rem;font-weight:700;">High</span>';
+    if (vol > 12) return '<span style="color:#f59e0b;font-size:0.72rem;font-weight:700;">Medium</span>';
+    return '<span style="color:#10b981;font-size:0.72rem;font-weight:700;">Low</span>';
+  }
+
+  function why(fund, dropPct) {
+    const r   = fund.risk || {};
+    const vol = r.volatility_annual;
+    if (vol == null) return 'No historical data — using 70% of market drop';
+    if (vol > 20) return `High volatility (${vol.toFixed(1)}%) — amplifies market moves`;
+    if (vol > 12) return `Moderate volatility (${vol.toFixed(1)}%) — moves with market`;
+    return `Low volatility (${vol.toFixed(1)}%) — mostly insulated from equity swings`;
+  }
+
+  window.runStress = function(scenarioPct) {
+    // Toggle active button
+    ['stBtn1','stBtn2','stBtn3'].forEach(id => document.getElementById(id).classList.remove('active'));
+    const btnId = scenarioPct === -20 ? 'stBtn1' : scenarioPct === -35 ? 'stBtn2' : 'stBtn3';
+    document.getElementById(btnId).classList.add('active');
+
+    let totalStressed = 0;
+    const rows = PORTFOLIO.map(f => {
+      const mv      = f.market_value || 0;
+      const drop    = fundDropPct(f, scenarioPct);
+      const stressed = mv * (1 - drop / 100);
+      totalStressed += stressed;
+      const name    = (f.matched_name || f.scheme_name || '').split(' ').slice(0,5).join(' ');
+      const r       = f.risk || {};
+      return { f, mv, drop, stressed, name, r };
+    }).sort((a, b) => b.drop - a.drop);
+
+    // Summary cards
+    const totalDrop   = totalMV - totalStressed;
+    const recoveryYrs = totalStressed > 0 && cagr > 0
+      ? Math.log(totalMV / totalStressed) / Math.log(1 + cagr)
+      : null;
+
+    document.getElementById('stCurrent').textContent  = fmtVal(totalMV);
+    document.getElementById('stStressed').textContent = fmtVal(totalStressed);
+    document.getElementById('stDropAmt').textContent  = `−${fmtVal(totalDrop)} estimated loss`;
+    document.getElementById('stRecovery').textContent = recoveryYrs != null
+      ? recoveryYrs.toFixed(1) + ' years'
+      : '—';
+    document.getElementById('stRecoverySub').textContent = recoveryYrs != null
+      ? `to recover at ${(cagr*100).toFixed(1)}% CAGR`
+      : '';
+
+    // ── Recovery & Growth Story ──
+    const yr5  = totalStressed * Math.pow(1 + cagr, 5);
+    const yr10 = totalStressed * Math.pow(1 + cagr, 10);
+    const yr15 = totalStressed * Math.pow(1 + cagr, 15);
+    const recYear = recoveryYrs != null ? Math.round(new Date().getFullYear() + recoveryYrs) : null;
+
+    const milestoneData = [
+      { lbl: 'After the Drop',   val: totalStressed, color: '#ef4444', sub: 'Estimated portfolio bottom' },
+      { lbl: recYear ? `Recovered (~${recYear})` : 'Recovery', val: totalMV, color: '#f59e0b',
+        sub: recoveryYrs != null ? `~${recoveryYrs.toFixed(1)} yrs to get back` : 'Based on CAGR' },
+      { lbl: '5 Years After',    val: yr5,  color: '#00d4ff', sub: `₹${fmtVal(yr5 - totalMV)} above pre-drop value` },
+      { lbl: '10 Years After',   val: yr10, color: '#10b981', sub: `${((yr10/totalMV - 1)*100).toFixed(0)}% above pre-drop value` },
+    ];
+    document.getElementById('stMilestones').innerHTML = milestoneData.map(m => `
+      <div style="background:var(--bg-elevated);border-radius:10px;padding:0.85rem 1rem;">
+        <div style="font-size:0.6rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-tertiary);margin-bottom:0.35rem;">${m.lbl}</div>
+        <div style="font-size:1.05rem;font-weight:800;color:${m.color};">${fmtVal(m.val)}</div>
+        <div style="font-size:0.63rem;color:var(--text-tertiary);margin-top:0.2rem;">${m.sub}</div>
+      </div>`).join('');
+
+    // Recovery line chart (0..15 years)
+    const chartPts = 16;
+    const chartLabels = Array.from({length: chartPts}, (_, i) => i === 0 ? 'Drop' : `+${i}yr`);
+    const chartVals   = Array.from({length: chartPts}, (_, i) => totalStressed * Math.pow(1 + cagr, i));
+    const preDropLine = Array(chartPts).fill(totalMV);
+
+    if (window._stressRecoveryChart) { window._stressRecoveryChart.destroy(); window._stressRecoveryChart = null; }
+    window._stressRecoveryChart = new Chart(document.getElementById('chartStressRecovery'), {
+      type: 'line',
+      data: {
+        labels: chartLabels,
+        datasets: [
+          {
+            label: 'Portfolio recovery',
+            data: chartVals,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16,185,129,0.07)',
+            borderWidth: 2.5, fill: true, tension: 0.35,
+            pointRadius: chartVals.map((v, i) => (i === 0 || i === chartPts - 1) ? 5 : 0),
+            pointBackgroundColor: '#10b981',
+          },
+          {
+            label: 'Pre-drop value',
+            data: preDropLine,
+            borderColor: 'rgba(148,163,184,0.35)',
+            borderDash: [5, 3], borderWidth: 1.5,
+            pointRadius: 0, fill: false,
+          },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        animation: { duration: 700, easing: 'easeOutCubic' },
+        plugins: {
+          legend: { position: 'top', labels: { color: '#94a3b8', boxWidth: 10, padding: 12, font: { size: 10 } } },
+          tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmtVal(ctx.parsed.y)}` } }
+        },
+        scales: {
+          x: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.06)' } },
+          y: { ticks: { color: '#64748b', font: { size: 10 }, callback: v => fmtVal(v) }, grid: { color: 'rgba(148,163,184,0.06)' } },
+        }
+      }
+    });
+
+    // Per-fund table
+    document.getElementById('stTableBody').innerHTML = rows.map((row, i) => `
+      <tr style="animation:fadeUp 0.3s ${i*0.04}s ease both;">
+        <td style="font-size:0.8rem;font-weight:600;max-width:220px;">${row.name}</td>
+        <td class="num">${fmtVal(row.mv)}</td>
+        <td class="num" style="color:#ef4444;font-weight:700;">−${row.drop.toFixed(1)}%</td>
+        <td class="num" style="color:${row.stressed > row.mv * 0.85 ? 'var(--text-primary)' : '#ef4444'};">${fmtVal(row.stressed)}</td>
+        <td>${riskBadge(row.r.volatility_annual)}</td>
+        <td style="font-size:0.68rem;color:var(--text-tertiary);max-width:220px;">${why(row.f, row.drop)}</td>
+      </tr>`).join('');
+  };
+
+  // Run mild scenario on load
+  window.runStress(-20);
+})();
+
+// =========================================================
+// Staggered table row animation
+// =========================================================
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.querySelectorAll('tbody tr').forEach((tr, i) => {
+        tr.style.animation = `fadeUp 0.4s ease ${i * 0.035}s both`;
+      });
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.05 });
+document.querySelectorAll('.data-table').forEach(t => observer.observe(t));
+
+// =========================================================
+// Stat strip number counters
+// =========================================================
+function animateCount(el, target, prefix) {
+  const duration = 1400;
+  const start    = performance.now();
+  const update   = ts => {
+    const p = Math.min((ts - start) / duration, 1);
+    const e = 1 - Math.pow(1 - p, 3);
+    el.textContent = prefix + Math.floor(e * target).toLocaleString('en-IN');
+    if (p < 1) requestAnimationFrame(update);
+  };
+  requestAnimationFrame(update);
+}
+document.querySelectorAll('.stat-item .si-value[data-count]').forEach(el => {
+  const target = parseFloat(el.dataset.count);
+  const prefix = el.dataset.prefix || '';
+  if (!isNaN(target)) animateCount(el, target, prefix);
+});
+
+// =========================================================
+// Async recommendation generation
+// =========================================================
+{% if not client.get('recommendations_ready') %}
+(function generateRecs() {
+  fetch('/api/client/{{ client.client_id }}/recommendations/generate', { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok' || data.status === 'no_portfolio') {
+        location.reload();
+      } else {
+        const el = document.getElementById('rec-loading');
+        if (el) el.innerHTML = `<div style="padding:.9rem 1rem;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;font-size:.82rem;color:#f87171;">
+          Could not generate recommendations: ${data.error || 'Unknown error'}</div>`;
+      }
+    })
+    .catch(() => {
+      const el = document.getElementById('rec-loading');
+      if (el) el.innerHTML = `<div style="padding:.9rem 1rem;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;font-size:.82rem;color:#f87171;">
+        Recommendation service unavailable. Please reload.</div>`;
+    });
+})();
+{% endif %}
+
+// =========================================================
+// Override modal
+// =========================================================
+let currentOverrideFund = null;
+
+function openOverrideModal(name) {
+  currentOverrideFund = name;
+  document.getElementById('override-fund-name').textContent = name;
+  document.getElementById('override-search').value = '';
+  document.getElementById('override-results').innerHTML = '';
+  document.getElementById('override-modal').classList.add('active');
+  setTimeout(() => document.getElementById('override-search').focus(), 120);
+}
+
+let searchTimer = null;
+function searchFunds(query) {
+  clearTimeout(searchTimer);
+  if (query.length < 2) { document.getElementById('override-results').innerHTML = ''; return; }
+  searchTimer = setTimeout(() => {
+    fetch(`/api/funds/search?q=${encodeURIComponent(query)}`)
+      .then(r => r.json())
+      .then(renderSearchResults);
+  }, 300);
+}
+
+function renderSearchResults(results) {
+  const c = document.getElementById('override-results');
+  if (!results.length) {
+    c.innerHTML = '<p style="font-size:.8rem;color:var(--text-secondary);padding:.5rem;">No funds found.</p>';
+    return;
+  }
+  c.innerHTML = results.map(r => `
+    <div class="search-result-item" onclick="selectOverride('${r.schemeCode}','${(r.schemeName||'').replace(/'/g,"\\'")}')">
+      <div class="result-name">${r.schemeName || '—'}</div>
+      <div class="result-meta">${r.fundHouse || ''} &middot; Code: ${r.schemeCode}</div>
+    </div>`).join('');
+}
+
+function selectOverride(code, name) {
+  if (!currentOverrideFund) return;
+  fetch(`/api/client/{{ client.client_id }}/override`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scheme_name: currentOverrideFund, override_scheme_code: String(code) })
+  }).then(r => r.json()).then(data => {
+    if (data.status === 'ok') { document.getElementById('override-modal').classList.remove('active'); location.reload(); }
+    else alert('Error: ' + (data.error || 'Unknown'));
+  });
+}
+
+function clearOverride(name) {
+  if (!confirm('Reset to dynamic recommendation?')) return;
+  fetch(`/api/client/{{ client.client_id }}/override/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scheme_name: name })
+  }).then(r => r.json()).then(data => { if (data.status === 'ok') location.reload(); });
+}
+
+function dismissRecommendation(name) {
+  if (!confirm('Remove this recommendation? It won\'t be regenerated automatically.')) return;
+  fetch(`/api/client/{{ client.client_id }}/recommendation/dismiss`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scheme_name: name })
+  }).then(r => r.json()).then(data => { if (data.status === 'ok') location.reload(); });
+}
+
+['history-modal','override-modal'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('click', e => { if (e.target === el) el.classList.remove('active'); });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,207 @@
+{% extends "layout/base.html" %}
+{% block title %}Clients — Plan With Robin{% endblock %}
+
+{% block content %}
+
+<!-- Hero -->
+<div class="hero">
+  <div class="hero-eyebrow">
+    <svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor"><circle cx="4" cy="4" r="4"/></svg>
+    Mutual Fund Distributor Platform
+  </div>
+  <div class="flex-between" style="align-items:flex-start; gap:2rem; flex-wrap:wrap;">
+    <div>
+      <h1>Client <span class="gradient-text">Portfolios</span></h1>
+      <p>Manage, analyse, and optimise your clients' mutual fund portfolios — powered by live mfapi.in data.</p>
+    </div>
+    <div style="display:flex; gap:0.75rem; flex-shrink:0; margin-top:0.25rem;">
+      <button class="btn btn-outline"
+              onclick="document.getElementById('add-sip-modal').classList.add('active')">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="7" y1="1" x2="7" y2="13"/><line x1="1" y1="7" x2="13" y2="7"/></svg>
+        SIP Dashboard
+      </button>
+      <button class="btn btn-primary"
+              onclick="document.getElementById('add-client-modal').classList.add('active')">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="7" y1="1" x2="7" y2="13"/><line x1="1" y1="7" x2="13" y2="7"/></svg>
+        Add Client
+      </button>
+    </div>
+  </div>
+</div>
+
+{% if clients %}
+
+<!-- Client grid -->
+<div class="client-grid">
+  {% for client in clients %}
+  <div class="client-card" style="animation-delay: {{ loop.index0 * 0.07 }}s;"
+       onclick="window.location='{{ url_for('dashboard.client_dashboard', client_id=client.client_id) }}'">
+    <div class="client-card-top">
+      <div class="client-avatar">
+        {{ client.client_name[:2].upper() }}
+      </div>
+      <span class="client-updated-chip">
+        {% if client.last_updated %}
+          {{ client.last_updated[:10] }}
+        {% else %}
+          No upload
+        {% endif %}
+      </span>
+    </div>
+    <div class="client-card-name">{{ client.client_name }}</div>
+    <div class="client-card-meta">Last updated &nbsp;·&nbsp; {{ client.last_updated[:10] if client.last_updated else "Never" }}</div>
+    <div class="client-card-actions" onclick="event.stopPropagation()">
+      <a href="{{ url_for('upload.upload_page', client_id=client.client_id) }}"
+         class="btn btn-outline btn-sm" style="flex:1; justify-content:center;">
+        Upload
+      </a>
+      <a href="{{ url_for('dashboard.client_dashboard', client_id=client.client_id) }}"
+         class="btn btn-primary btn-sm" style="flex:1; justify-content:center;">
+        Dashboard
+      </a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% else %}
+
+<!-- Empty state -->
+<div style="display:flex; flex-direction:column; align-items:center; justify-content:center;
+            min-height:340px; text-align:center; animation: fadeUp 0.5s ease both;">
+  <div style="width:64px;height:64px;border-radius:18px;background:var(--accent-dim);
+              border:1px solid rgba(0,212,255,0.2);display:flex;align-items:center;
+              justify-content:center;margin-bottom:1.5rem;font-size:1.75rem;">
+    📂
+  </div>
+  <h2 style="font-size:1.2rem;font-weight:700;color:var(--text-primary);margin-bottom:0.5rem;">
+    No clients yet
+  </h2>
+  <p style="color:var(--text-secondary);font-size:0.875rem;margin-bottom:1.5rem;max-width:340px;">
+    Add your first client to get started. You'll be able to upload portfolio documents and generate recommendations.
+  </p>
+  <button class="btn btn-primary"
+          onclick="document.getElementById('add-client-modal').classList.add('active')">
+    Add Your First Client
+  </button>
+</div>
+
+{% endif %}
+
+
+<!-- SIP Clients Section -->
+<div style="margin-top:3rem;">
+  <div style="display:flex; align-items:center; gap:1rem; margin-bottom:1.5rem;">
+    <div style="display:flex; align-items:center; gap:0.6rem;">
+      <div style="width:8px;height:8px;border-radius:50%;background:var(--accent);"></div>
+      <span style="font-size:0.67rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);">SIP Dashboards</span>
+    </div>
+    <div style="flex:1;height:1px;background:rgba(148,163,184,0.1);"></div>
+  </div>
+
+  {% if sip_clients %}
+  <div class="client-grid">
+    {% for sc in sip_clients %}
+    <div class="client-card" style="animation-delay: {{ loop.index0 * 0.07 }}s;"
+         onclick="window.location='{{ url_for('sip.sip_dashboard', client_id=sc.client_id) }}'">
+      <div class="client-card-top">
+        <div class="client-avatar" style="background:linear-gradient(135deg,rgba(0,212,255,0.25),rgba(16,185,129,0.25));color:var(--accent);">
+          {{ sc.client_name[:2].upper() }}
+        </div>
+        <span class="client-updated-chip" style="background:rgba(0,212,255,0.08);border-color:rgba(0,212,255,0.2);color:var(--accent);">SIP</span>
+      </div>
+      <div class="client-card-name">{{ sc.client_name }}</div>
+      <div class="client-card-meta">Last updated &nbsp;·&nbsp; {{ sc.last_updated[:10] if sc.last_updated else "Never" }}</div>
+      <div class="client-card-actions" onclick="event.stopPropagation()">
+        <a href="{{ url_for('sip.sip_input_page', client_id=sc.client_id) }}"
+           class="btn btn-outline btn-sm" style="flex:1; justify-content:center;">
+          Edit SIPs
+        </a>
+        <a href="{{ url_for('sip.sip_dashboard', client_id=sc.client_id) }}"
+           class="btn btn-primary btn-sm" style="flex:1; justify-content:center; background:linear-gradient(135deg,rgba(0,212,255,0.9),rgba(16,185,129,0.9));">
+          SIP Dashboard
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div style="display:flex; align-items:center; gap:1.5rem; padding:1.5rem 2rem;
+              background:rgba(0,212,255,0.03); border:1px dashed rgba(0,212,255,0.15);
+              border-radius:14px;">
+    <div style="font-size:1.5rem; opacity:0.5;">📊</div>
+    <div>
+      <div style="font-size:0.88rem;font-weight:700;color:var(--text-secondary);margin-bottom:0.2rem;">No SIP dashboards yet</div>
+      <div style="font-size:0.75rem;color:var(--text-tertiary);">
+        Click <strong style="color:var(--accent);">SIP Dashboard</strong> above to create one for a client.
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Add SIP Client Modal -->
+<div class="modal-overlay" id="add-sip-modal">
+  <div class="modal-box">
+    <div class="flex-between mb-2">
+      <h2>New SIP Dashboard</h2>
+      <button class="modal-close" onclick="document.getElementById('add-sip-modal').classList.remove('active')">&times;</button>
+    </div>
+    <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.25rem;">
+      Enter the client's name to create a SIP tracking dashboard.
+    </p>
+    <form method="POST" action="{{ url_for('sip.new_sip_client') }}">
+      <div class="form-group">
+        <label class="form-label" for="sip_client_name">Client Full Name</label>
+        <input type="text" id="sip_client_name" name="sip_client_name" class="form-control"
+               placeholder="e.g. Priya Sharma" required autofocus />
+      </div>
+      <div style="display:flex; gap:0.6rem; justify-content:flex-end; margin-top:1.5rem;">
+        <button type="button" class="btn btn-outline"
+                onclick="document.getElementById('add-sip-modal').classList.remove('active')">
+          Cancel
+        </button>
+        <button type="submit" class="btn btn-primary">Create &rarr;</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add Client Modal -->
+<div class="modal-overlay" id="add-client-modal">
+  <div class="modal-box">
+    <div class="flex-between mb-2">
+      <h2>Add New Client</h2>
+      <button class="modal-close" onclick="document.getElementById('add-client-modal').classList.remove('active')">&times;</button>
+    </div>
+    <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.25rem;">
+      Enter the client's full name to create their portfolio profile.
+    </p>
+    <form method="POST" action="{{ url_for('clients.new_client') }}">
+      <div class="form-group">
+        <label class="form-label" for="client_name">Client Full Name</label>
+        <input type="text" id="client_name" name="client_name" class="form-control"
+               placeholder="e.g. Rajesh Kumar" required autofocus />
+      </div>
+      <div style="display:flex; gap:0.6rem; justify-content:flex-end; margin-top:1.5rem;">
+        <button type="button" class="btn btn-outline"
+                onclick="document.getElementById('add-client-modal').classList.remove('active')">
+          Cancel
+        </button>
+        <button type="submit" class="btn btn-primary">Create Client &rarr;</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ['add-client-modal', 'add-sip-modal'].forEach(id => {
+    document.getElementById(id).addEventListener('click', function(e) {
+      if (e.target === this) this.classList.remove('active');
+    });
+  });
+</script>
+{% endblock %}

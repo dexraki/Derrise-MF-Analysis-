@@ -1,0 +1,141 @@
+{% extends "layout/base.html" %}
+{% block title %}Upload Portfolio — Plan With Robin{% endblock %}
+
+{% block content %}
+
+<!-- Hero -->
+<div class="hero" style="margin-bottom:1.75rem;">
+  <div class="hero-eyebrow">
+    <svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor"><circle cx="4" cy="4" r="4"/></svg>
+    Portfolio Upload
+  </div>
+  <h1>Upload <span class="gradient-text">Portfolio</span></h1>
+  {% if client %}
+  <p>
+    Client: <strong style="color:var(--text-primary);">{{ client.client_name }}</strong>
+    &nbsp;&mdash;&nbsp; Gemini AI will extract your fund data automatically.
+  </p>
+  {% endif %}
+</div>
+
+<!-- Upload card -->
+<div style="max-width:620px; margin:0 auto;">
+  <div class="card" style="padding:2rem;">
+
+    <form method="POST" action="{{ url_for('upload.process_upload', client_id=client_id) }}"
+          enctype="multipart/form-data" id="upload-form">
+
+      <!-- Drop zone -->
+      <div class="form-group" style="margin-bottom:1.5rem;">
+        <div class="upload-zone" id="drop-zone"
+             onclick="document.getElementById('portfolio_file').click()">
+
+          <!-- Icon -->
+          <span class="upload-icon" id="upload-icon-wrap">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 16 12 12 8 16"></polyline>
+              <line x1="12" y1="12" x2="12" y2="21"></line>
+              <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+            </svg>
+          </span>
+
+          <p style="margin-bottom:0.3rem;">
+            <strong style="color:var(--text-primary);">Click to browse</strong>
+            &nbsp;or drag &amp; drop your portfolio file
+          </p>
+          <p>Max 20 MB</p>
+
+          <!-- Format pills -->
+          <div class="upload-formats">
+            <span class="upload-format-pill">PDF</span>
+            <span class="upload-format-pill">PNG</span>
+            <span class="upload-format-pill">JPG</span>
+            <span class="upload-format-pill">XLSX</span>
+            <span class="upload-format-pill">CSV</span>
+            <span class="upload-format-pill">DOCX</span>
+          </div>
+
+          <p class="filename" id="file-name-display" style="display:none;"></p>
+        </div>
+        <input type="file" id="portfolio_file" name="portfolio_file" style="display:none;"
+               accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.docx,.doc"
+               onchange="showFileName(this)" />
+      </div>
+
+      <!-- Progress bar (hidden until submit) -->
+      <div id="upload-progress" style="display:none; margin-bottom:1.25rem;">
+        <div class="progress-wrap">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+        <p style="margin-top:0.5rem; font-size:0.8rem; color:var(--text-secondary);">
+          Extracting fund data using Gemini AI — this may take 15–30 seconds…
+        </p>
+      </div>
+
+      <!-- Actions -->
+      <div style="display:flex; gap:0.75rem; justify-content:flex-end;">
+        <a href="{{ url_for('clients.home') }}" class="btn btn-outline">Cancel</a>
+        <button type="submit" class="btn btn-primary" id="submit-btn">
+          Process Portfolio
+        </button>
+      </div>
+
+    </form>
+  </div>
+
+  <!-- Tip card -->
+  <div style="margin-top:1rem; padding:1rem 1.25rem;
+              background:rgba(0,212,255,0.04); border:1px solid rgba(0,212,255,0.15);
+              border-radius:12px; font-size:0.8rem; color:var(--text-secondary); line-height:1.6;">
+    <strong style="color:var(--accent);">Tip:</strong>
+    Upload a CAMS or Kfintech consolidated account statement (PDF or image) for best results.
+    Individual fund screenshots also work.
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function showFileName(input) {
+    const display = document.getElementById('file-name-display');
+    if (input.files && input.files[0]) {
+      display.textContent = '✓  ' + input.files[0].name;
+      display.style.display = 'block';
+      document.getElementById('drop-zone').style.borderColor = 'rgba(16,185,129,0.6)';
+      document.getElementById('drop-zone').style.background   = 'rgba(16,185,129,0.05)';
+    }
+  }
+
+  const zone      = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('portfolio_file');
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    if (e.dataTransfer.files.length) {
+      fileInput.files = e.dataTransfer.files;
+      showFileName(fileInput);
+    }
+  });
+
+  document.getElementById('upload-form').addEventListener('submit', function() {
+    const btn      = document.getElementById('submit-btn');
+    const progress = document.getElementById('upload-progress');
+    const bar      = document.getElementById('progress-bar');
+
+    btn.disabled    = true;
+    btn.textContent = 'Processing…';
+    progress.style.display = 'block';
+
+    let w = 0;
+    const interval = setInterval(() => {
+      w = w < 88 ? w + Math.random() * 7 : w;
+      bar.style.width = w + '%';
+    }, 700);
+  });
+</script>
+{% endblock %}

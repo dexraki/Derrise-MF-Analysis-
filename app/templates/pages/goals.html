@@ -1,0 +1,1843 @@
+﻿{% extends "layout/base.html" %}
+{% block title %}Goal Planner — {{ client.client_name }} — Plan With Robin{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg-base:     #060b18;
+    --bg-surface:  #0d1526;
+    --bg-elevated: #111d35;
+    --border:      rgba(148,163,184,0.12);
+    --border-soft: rgba(148,163,184,0.07);
+    --text-primary:   #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-tertiary:  #64748b;
+    --accent:       #00d4ff;
+    --accent-green: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-red:   #ef4444;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ── Root layout ── */
+  .gp-root { max-width: 1360px; margin: 0 auto; padding: 0 2.5rem 6rem; }
+
+  /* ── Hero header ── */
+  .gp-hero {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 2rem;
+    padding: 2.5rem 0 2rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2.5rem;
+  }
+  .gp-hero-eyebrow {
+    display: flex; align-items: center; gap: 0.5rem;
+    font-size: 0.67rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--accent);
+    margin-bottom: 0.65rem;
+  }
+  .gp-hero-eyebrow span { color: var(--text-tertiary); }
+  .gp-hero-title {
+    font-size: clamp(1.7rem, 3.5vw, 2.4rem);
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    color: var(--text-primary);
+    line-height: 1.1;
+  }
+  .gp-hero-title em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--accent), var(--accent-green));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .gp-hero-sub {
+    font-size: 0.83rem; color: var(--text-secondary);
+    margin-top: 0.5rem; max-width: 480px; line-height: 1.65;
+  }
+  .gp-back-btn {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    padding: 0.6rem 1.1rem;
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 10px; font-size: 0.8rem; color: var(--text-secondary);
+    text-decoration: none; white-space: nowrap;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .gp-back-btn:hover { color: var(--text-primary); border-color: rgba(148,163,184,0.25); }
+
+  /* ── KPI ribbon ── */
+  .gp-kpi-ribbon {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 2.5rem;
+    border: 1px solid var(--border);
+  }
+  .kpi-cell {
+    background: var(--bg-surface);
+    padding: 1.4rem 1.75rem;
+    display: flex; flex-direction: column; gap: 0.3rem;
+    position: relative;
+  }
+  .kpi-cell::after {
+    content: '';
+    position: absolute; top: 1.4rem; right: 0;
+    height: calc(100% - 2.8rem); width: 1px;
+    background: var(--border);
+  }
+  .kpi-cell:last-child::after { display: none; }
+  .kpi-eyebrow {
+    font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--text-tertiary);
+  }
+  .kpi-value {
+    font-size: 1.8rem; font-weight: 900; letter-spacing: -0.03em;
+    color: var(--text-primary); line-height: 1;
+  }
+  .kpi-value.accent { color: var(--accent); }
+  .kpi-sub { font-size: 0.7rem; color: var(--text-tertiary); margin-top: 0.1rem; }
+
+  /* ── Two-column body ── */
+  .gp-body {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 1.75rem;
+    align-items: start;
+  }
+
+  /* ── Section headings ── */
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+  .sec-title {
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--text-tertiary);
+  }
+  .sec-rule { flex: 1; height: 1px; background: var(--border); margin-left: 1rem; }
+
+  /* ── Goal list (left column) ── */
+  .goal-list { display: flex; flex-direction: column; gap: 0.85rem; }
+
+  /* ── Goal row ── */
+  .goal-row {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.25rem 1.5rem;
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 1.25rem;
+    cursor: default;
+    transition: border-color 0.2s, background 0.2s;
+    animation: rowIn 0.35s ease both;
+    position: relative;
+    overflow: hidden;
+  }
+  .goal-row::before {
+    content: '';
+    position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    border-radius: 3px 0 0 3px;
+  }
+  .goal-row.status-good::before   { background: var(--accent-green); }
+  .goal-row.status-close::before  { background: var(--accent-amber); }
+  .goal-row.status-behind::before { background: var(--accent-red); }
+  .goal-row:hover { border-color: rgba(148,163,184,0.22); background: #0f1c30; }
+
+  /* Icon */
+  .gr-icon {
+    width: 40px; height: 40px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .gr-icon.ig-retire  { background: rgba(0,212,255,0.1);   color: var(--accent); }
+  .gr-icon.ig-edu     { background: rgba(16,185,129,0.1);  color: var(--accent-green); }
+  .gr-icon.ig-house   { background: rgba(245,158,11,0.1);  color: var(--accent-amber); }
+  .gr-icon.ig-generic { background: rgba(148,163,184,0.1); color: var(--text-secondary); }
+
+  /* Info block */
+  .gr-info { min-width: 0; }
+  .gr-name { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gr-meta { font-size: 0.7rem; color: var(--text-tertiary); margin-top: 0.15rem; display: flex; align-items: center; gap: 0.5rem; }
+  .gr-meta-sep { opacity: 0.3; }
+
+  /* Progress block */
+  .gr-progress { display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; min-width: 180px; }
+  .gr-bar-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; }
+  .gr-bar-track {
+    flex: 1; height: 5px; background: rgba(148,163,184,0.1);
+    border-radius: 100px; overflow: hidden;
+  }
+  .gr-bar-fill {
+    height: 100%; border-radius: 100px;
+    transition: width 0.8s ease;
+  }
+  .gr-bar-pct { font-size: 0.8rem; font-weight: 800; min-width: 36px; text-align: right; }
+  .gr-amounts { display: flex; gap: 1rem; }
+  .gr-amount-item { display: flex; flex-direction: column; align-items: flex-end; gap: 0.05rem; }
+  .gr-amount-lbl { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-tertiary); }
+  .gr-amount-val { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); }
+
+  /* Verdict chip */
+  .gr-chip {
+    font-size: 0.65rem; font-weight: 700; padding: 0.25rem 0.65rem;
+    border-radius: 100px; white-space: nowrap; flex-shrink: 0;
+  }
+  .v-good   { background: rgba(16,185,129,0.12); color: var(--accent-green); }
+  .v-close  { background: rgba(245,158,11,0.12);  color: var(--accent-amber); }
+  .v-behind { background: rgba(239,68,68,0.12);   color: var(--accent-red); }
+
+  /* Delete btn inside row */
+  .gr-delete {
+    background: none; border: none; cursor: pointer;
+    color: var(--text-tertiary); padding: 6px; border-radius: 7px;
+    transition: color 0.2s, background 0.2s; flex-shrink: 0; opacity: 0;
+  }
+  .goal-row:hover .gr-delete { opacity: 1; }
+  .gr-delete:hover { color: var(--accent-red); background: rgba(239,68,68,0.1); }
+
+  /* SIP tip (expanded area) */
+  .gr-tip {
+    grid-column: 2 / -1;
+    font-size: 0.7rem; color: var(--text-secondary);
+    padding: 0.6rem 0.85rem;
+    background: var(--bg-elevated);
+    border-radius: 8px;
+    border: 1px solid var(--border-soft);
+    line-height: 1.6;
+  }
+  .gr-tip strong { color: var(--text-primary); }
+
+  /* Empty state */
+  .goal-empty {
+    background: var(--bg-surface); border: 1px dashed rgba(148,163,184,0.15);
+    border-radius: 14px; padding: 3.5rem 2rem;
+    text-align: center; color: var(--text-tertiary);
+  }
+  .goal-empty svg { opacity: 0.25; margin-bottom: 1rem; }
+  .goal-empty p:first-of-type { font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.3rem; }
+  .goal-empty p { font-size: 0.78rem; }
+
+  /* ── Add goal button ── */
+  .add-goal-btn {
+    display: inline-flex; align-items: center; gap: 0.55rem;
+    padding: 0.7rem 1.4rem;
+    background: rgba(0,212,255,0.07); border: 1px solid rgba(0,212,255,0.22);
+    color: var(--accent); border-radius: 10px;
+    font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; margin-top: 1rem;
+  }
+  .add-goal-btn:hover { background: rgba(0,212,255,0.13); border-color: rgba(0,212,255,0.4); }
+
+  /* ── Right sidebar ── */
+  .gp-sidebar { display: flex; flex-direction: column; gap: 1.25rem; }
+
+  /* ── Panel card (sidebar + charts) ── */
+  .panel {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.35rem 1.5rem;
+  }
+  .panel-title { font-size: 0.82rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.25rem; }
+  .panel-sub   { font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 1.1rem; line-height: 1.55; }
+
+  /* ── Add goal form (full-width, below main columns) ── */
+  .goal-form-panel {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1.75rem 2rem;
+    margin-top: 1.5rem;
+    display: none;
+    animation: rowIn 0.25s ease both;
+  }
+  .goal-form-panel.open { display: block; }
+  .gf-title {
+    font-size: 1rem; font-weight: 800; color: var(--text-primary);
+    margin-bottom: 1.5rem; letter-spacing: -0.02em;
+  }
+  .gf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+  .gf-field label {
+    display: block; font-size: 0.62rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: 0.45rem;
+  }
+  .gf-field input {
+    width: 100%; background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 9px; padding: 0.6rem 0.9rem;
+    font-size: 0.88rem; color: var(--text-primary); outline: none;
+    transition: border-color 0.2s;
+  }
+  .gf-field input:focus { border-color: rgba(0,212,255,0.4); }
+  .gf-hint { font-size: 0.65rem; color: var(--accent); margin-top: 0.3rem; font-weight: 600; }
+  .gf-actions { display: flex; gap: 0.75rem; }
+  .btn-save {
+    padding: 0.65rem 1.75rem; background: var(--accent); color: #060b18;
+    border: none; border-radius: 9px; font-size: 0.85rem; font-weight: 800;
+    cursor: pointer; transition: opacity 0.2s;
+  }
+  .btn-save:hover { opacity: 0.85; }
+  .btn-cancel {
+    padding: 0.65rem 1.25rem; background: transparent;
+    border: 1px solid var(--border); color: var(--text-secondary);
+    border-radius: 9px; font-size: 0.85rem; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-cancel:hover { border-color: rgba(148,163,184,0.3); color: var(--text-primary); }
+
+  /* ── Toggle switch ── */
+  .gf-toggle { position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0; }
+  .gf-toggle input { opacity: 0; width: 0; height: 0; }
+  .gf-toggle-slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background: rgba(148,163,184,0.15); border-radius: 100px; transition: background 0.2s;
+  }
+  .gf-toggle-slider::before {
+    content: ''; position: absolute; width: 16px; height: 16px; left: 3px; bottom: 3px;
+    background: #64748b; border-radius: 50%; transition: transform 0.2s, background 0.2s;
+  }
+  .gf-toggle input:checked + .gf-toggle-slider { background: rgba(0,212,255,0.25); }
+  .gf-toggle input:checked + .gf-toggle-slider::before { transform: translateX(16px); background: var(--accent); }
+
+  /* ── Live option buttons in form ── */
+  .gf-options-row { display: flex; gap: 0.75rem; margin-top: 0.25rem; }
+  .gf-option-btn {
+    flex: 1; background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 10px; padding: 0.75rem 1rem; cursor: pointer; text-align: left;
+    transition: border-color 0.2s, background 0.2s; display: flex; flex-direction: column; gap: 0.2rem;
+  }
+  .gf-option-btn:hover { border-color: rgba(0,212,255,0.4); }
+  .gf-option-btn.gf-opt-applied { border-color: var(--accent); background: rgba(0,212,255,0.07); }
+  .gf-opt-type { font-size: 0.58rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); }
+  .gf-opt-amount { font-size: 1.1rem; font-weight: 800; color: var(--accent); }
+  .gf-opt-sub    { font-size: 0.62rem; color: var(--text-tertiary); }
+
+  /* ── Charts section (below two-col) ── */
+  .gp-charts { margin-top: 2.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
+  .chart-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1.6rem;
+  }
+  .chart-card-header { margin-bottom: 1.25rem; }
+  .chart-card-title {
+    font-size: 0.95rem; font-weight: 800; letter-spacing: -0.02em;
+    color: var(--text-primary); margin-bottom: 0.25rem;
+  }
+  .chart-card-sub { font-size: 0.72rem; color: var(--text-secondary); line-height: 1.55; }
+
+  /* ── Donut grid ── */
+  .donut-grid { display: flex; flex-wrap: wrap; gap: 2rem; justify-content: center; padding: 1rem 0; min-height: 160px; align-items: flex-start; }
+  .donut-goal-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.65rem; }
+  .donut-goal-name { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); text-align: center; max-width: 140px; }
+  .donut-center {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none; width: 95px;
+  }
+  .donut-legend { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+  .donut-legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.63rem; color: var(--text-secondary); }
+  .donut-legend-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .donut-empty { color: var(--text-tertiary); font-size: 0.8rem; text-align: center; padding: 2rem; width: 100%; }
+
+  /* ── Insights row ── */
+  .gp-insights {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px,1fr));
+    gap: 0.75rem; margin-bottom: 1.25rem;
+  }
+  .insight-item {
+    display: flex; align-items: flex-start; gap: 0.7rem;
+    padding: 0.85rem 1.1rem;
+    background: var(--bg-elevated); border-radius: 11px;
+    border: 1px solid var(--border-soft);
+  }
+  .insight-icon {
+    width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.72rem; font-weight: 800;
+  }
+  .insight-text { font-size: 0.74rem; color: var(--text-secondary); line-height: 1.55; }
+
+  /* ── Summary table ── */
+  .goals-table-wrap { overflow-x: auto; }
+  .goals-table { width: 100%; border-collapse: collapse; }
+  .goals-table th {
+    font-size: 0.59rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-tertiary); padding: 0.55rem 1rem; text-align: left;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  .goals-table th.r { text-align: right; }
+  .goals-table td {
+    padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-soft);
+    color: var(--text-secondary); vertical-align: middle; font-size: 0.82rem;
+  }
+  .goals-table td.r { text-align: right; }
+  .goals-table tr:last-child td { border-bottom: none; }
+  .goals-table tr:hover td { background: rgba(148,163,184,0.025); }
+
+  /* ── Horizontal timeline charts (SIP Impact + Return Sensitivity) ── */
+  .tl-wrap { padding: 0.25rem 0 0.5rem; }
+
+  .tl-goal-block { margin-bottom: 1.75rem; }
+  .tl-goal-block:last-child { margin-bottom: 0.25rem; }
+
+  .tl-goal-label {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text-tertiary);
+    margin-bottom: 0.6rem;
+  }
+
+  .tl-body { display: flex; gap: 1.25rem; align-items: flex-start; }
+
+  .tl-rows { flex: 1; min-width: 0; }
+
+  .tl-row {
+    display: grid;
+    grid-template-columns: 148px 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.55rem;
+  }
+  .tl-row:last-child { margin-bottom: 0; }
+
+  .tl-scenario-label {
+    display: flex; flex-direction: column; gap: 0.1rem;
+  }
+  .tl-sc-name {
+    font-size: 0.78rem; font-weight: 700; color: var(--text-primary);
+  }
+  .tl-sc-sub {
+    font-size: 0.63rem; color: var(--text-tertiary); font-weight: 500;
+  }
+
+  .tl-track-wrap { position: relative; height: 36px; }
+
+  .tl-track-line {
+    position: absolute;
+    top: 50%; transform: translateY(-50%);
+    left: 0; right: 0; height: 1px;
+    background: repeating-linear-gradient(
+      90deg,
+      currentColor 0, currentColor 6px,
+      transparent 6px, transparent 12px
+    );
+    opacity: 0.3;
+  }
+
+  .tl-axis-dots {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    left: 0; right: 0;
+    display: flex; justify-content: space-between; pointer-events: none;
+  }
+  .tl-axis-dot {
+    width: 4px; height: 4px; border-radius: 50%;
+    background: var(--text-tertiary); opacity: 0.2; flex-shrink: 0;
+  }
+
+  .tl-star-wrap {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    display: flex; flex-direction: column; align-items: center;
+    gap: 0;
+  }
+
+  .tl-star {
+    font-size: 1rem; line-height: 1;
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+
+  .tl-callout {
+    position: absolute;
+    top: -2px; transform: translateX(-50%);
+    background: var(--bg-elevated);
+    border: 1px solid;
+    border-radius: 8px;
+    padding: 0.3rem 0.6rem;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 2;
+    min-width: 100px; text-align: center;
+  }
+  .tl-callout-year {
+    font-size: 0.78rem; font-weight: 800; color: var(--text-primary);
+    line-height: 1.2;
+  }
+  .tl-callout-sub {
+    font-size: 0.6rem; font-weight: 600; color: var(--text-secondary);
+    line-height: 1.3;
+  }
+
+  .tl-axis {
+    display: flex; justify-content: space-between;
+    padding: 0.35rem 0 0;
+    border-top: 1px solid var(--border-soft);
+    margin-top: 0.6rem;
+  }
+  .tl-axis-lbl {
+    font-size: 0.63rem; color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Summary side panel */
+  .tl-summary {
+    width: 156px; flex-shrink: 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0.85rem 0.9rem;
+    display: flex; flex-direction: column; gap: 0.6rem;
+  }
+  .tl-summary-title {
+    font-size: 0.65rem; font-weight: 700; color: var(--text-tertiary);
+    letter-spacing: 0.06em; text-transform: uppercase;
+    line-height: 1.3; padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .tl-summary-item {
+    background: var(--bg-elevated);
+    border: 1px solid;
+    border-radius: 8px;
+    padding: 0.45rem 0.6rem;
+  }
+  .tl-summary-delta {
+    font-size: 0.88rem; font-weight: 800; line-height: 1.1;
+  }
+  .tl-summary-desc {
+    font-size: 0.62rem; color: var(--text-secondary);
+    margin-top: 0.15rem; line-height: 1.35;
+  }
+
+  .tl-empty {
+    font-size: 0.8rem; color: var(--text-tertiary);
+    padding: 2rem; text-align: center;
+  }
+
+
+  .gc-fund { margin-top: 0.75rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+  .gc-fund-title { font-size: 0.58rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: 0.6rem; }
+  .gc-fund-opts { display: flex; gap: 0.75rem; margin-bottom: 0.65rem; }
+  .gc-fund-opt {
+    flex: 1; background: var(--bg-elevated); border-radius: 9px; padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+  }
+  .gc-fund-opt-lbl { font-size: 0.58rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); margin-bottom: 0.2rem; }
+  .gc-fund-opt-val { font-size: 0.92rem; font-weight: 800; color: var(--accent); }
+  .gc-fund-opt-sub { font-size: 0.6rem; color: var(--text-tertiary); margin-top: 0.15rem; }
+  .gc-fund-combo { margin-top: 0.5rem; }
+  .gc-fund-combo-lbl { font-size: 0.62rem; color: var(--text-tertiary); margin-bottom: 0.35rem; }
+  .gc-fund-combo-row { display: flex; gap: 0.5rem; align-items: center; }
+  .gc-fund-combo-row label { font-size: 0.62rem; color: var(--text-secondary); white-space: nowrap; }
+  .gc-fund-input {
+    flex: 1; background: var(--bg-base); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.32rem 0.6rem; font-size: 0.78rem; color: var(--text-primary); outline: none;
+  }
+  .gc-fund-input:focus { border-color: rgba(0,212,255,0.4); }
+  .gc-fund-combo-out { font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.3rem; min-height: 1.2em; }
+
+  /* ── Arc SVG (used in sidebar per-goal card) ── */
+  .gc-arc-wrap { display: flex; align-items: center; gap: 1.2rem; }
+  .gc-arc { flex-shrink: 0; }
+  .gc-arc-stats { flex: 1; }
+  .gc-stat-row { display: flex; justify-content: space-between; margin-bottom: 0.55rem; }
+  .gc-stat-label { font-size: 0.68rem; color: var(--text-tertiary); }
+  .gc-stat-val   { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); }
+
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── CAGR override input ── */
+  .gr-cagr-input {
+    width: 58px; background: var(--bg-base); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.18rem 0.45rem; font-size: 0.78rem;
+    color: var(--accent); outline: none; text-align: center; font-weight: 700;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .gr-cagr-input:focus { border-color: rgba(0,212,255,0.4); }
+  .gr-cagr-input::-webkit-outer-spin-button,
+  .gr-cagr-input::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; }
+
+  /* ── Funding Journey funded-date footer ── */
+  .gfj-stats-footer {
+    display: flex; gap: 0.65rem; flex-wrap: wrap;
+    margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border-soft);
+  }
+  .gfj-stat-chip {
+    display: flex; flex-direction: column; gap: 0.15rem;
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 10px; padding: 0.5rem 0.85rem; min-width: 150px;
+  }
+  .gfj-chip-label { font-size: 0.58rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; }
+  .gfj-chip-val   { font-size: 0.88rem; font-weight: 800; line-height: 1.25; }
+  .gfj-chip-sub   { font-size: 0.62rem; color: var(--text-tertiary); margin-top: 0.05rem; }
+
+  /* ── Stacked bar breakdown ── */
+  .bkd-wrap { display: flex; flex-direction: column; gap: 2rem; padding: 0.25rem 0; }
+  .bkd-goal-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); margin-bottom: 0.7rem; }
+  .bkd-bar-row { display: flex; gap: 1.25rem; align-items: flex-start; }
+  .bkd-bar-outer { flex: 1; min-width: 0; }
+  .bkd-bar-wrap { height: 36px; border-radius: 10px; overflow: hidden; display: flex; background: rgba(148,163,184,0.07); }
+  .bkd-segment { height: 100%; transition: width 0.7s ease; }
+  .bkd-target-panel {
+    width: 148px; flex-shrink: 0;
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 12px; padding: 0.85rem 1rem;
+  }
+  .bkd-tp-pct  { font-size: 1.4rem; font-weight: 900; line-height: 1; }
+  .bkd-tp-sub  { font-size: 0.62rem; color: var(--text-tertiary); margin-top: 0.15rem; }
+  .bkd-tp-row  { margin-top: 0.55rem; padding-top: 0.45rem; border-top: 1px solid var(--border-soft); }
+  .bkd-tp-lbl  { font-size: 0.58rem; color: var(--text-tertiary); margin-bottom: 0.1rem; }
+  .bkd-tp-val  { font-size: 0.78rem; font-weight: 700; }
+  .bkd-detail  { margin-top: 0.65rem; background: var(--bg-elevated); border-radius: 10px; padding: 0.65rem 0.85rem; }
+  .bkd-detail-row { display: flex; justify-content: space-between; align-items: center; padding: 0.2rem 0; }
+  .bkd-detail-lbl { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--text-secondary); }
+  .bkd-detail-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; display: inline-block; }
+  .bkd-detail-vals { text-align: right; }
+  .bkd-detail-amt  { font-size: 0.75rem; font-weight: 700; color: var(--text-primary); }
+  .bkd-detail-pct  { font-size: 0.62rem; color: var(--text-tertiary); margin-left: 0.3rem; }
+  .bkd-detail-total { display: flex; justify-content: space-between; align-items: center; margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px solid var(--border-soft); }
+
+  /* ── Full-width summary section ── */
+  .gp-summary-section { margin-top: 2.5rem; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .gp-body { grid-template-columns: 1fr; }
+    .gp-kpi-ribbon { grid-template-columns: 1fr; }
+    .kpi-cell::after { display: none; }
+    .gp-root { padding: 0 1.25rem 5rem; }
+    .gf-grid { grid-template-columns: 1fr; }
+    .goal-row { grid-template-columns: auto 1fr; }
+    .gr-progress { display: none; }
+    .gr-chip { display: none; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set s    = dashboard_data.summary %}
+{% set proj = dashboard_data.charts.projection %}
+
+<div class="gp-root">
+
+  <!-- ── Hero header ── -->
+  <div class="gp-hero">
+    <div>
+      <div class="gp-hero-eyebrow">
+        <a href="{{ url_for('clients.home') }}" style="color:inherit;text-decoration:none;">Clients</a>
+        <span>/</span>
+        <a href="{{ url_for('dashboard.client_dashboard', client_id=client.client_id) }}" style="color:inherit;text-decoration:none;">{{ client.client_name }}</a>
+        <span>/</span>
+        <span style="color:var(--text-secondary);">Goal Planner</span>
+      </div>
+      <h1 class="gp-hero-title">Financial <em>Goals</em></h1>
+      <p class="gp-hero-sub">Map {{ client.client_name }}'s milestones and see exactly whether the portfolio is on course to meet them.</p>
+    </div>
+    <a href="{{ url_for('dashboard.client_dashboard', client_id=client.client_id) }}" class="gp-back-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      Dashboard
+    </a>
+  </div>
+
+  <!-- ── KPI ribbon ── -->
+  <div class="gp-kpi-ribbon" id="goalSummaryStrip">
+    <div class="kpi-cell">
+      <div class="kpi-eyebrow">Portfolio Value</div>
+      <div class="kpi-value">&#8377;{% if s.total_market_value >= 10000000 %}{{ "%.2f"|format(s.total_market_value / 10000000) }} Cr{% else %}{{ "%.1f"|format(s.total_market_value / 100000) }}L{% endif %}</div>
+      <div class="kpi-sub">Growing at {{ proj.current_cagr }}% CAGR p.a.</div>
+    </div>
+    <div class="kpi-cell" id="gsSummaryGoals">
+      <div class="kpi-eyebrow">Goals Tracked</div>
+      <div class="kpi-value accent" id="gsGoalCount">{{ goals|length }}</div>
+      <div class="kpi-sub" id="gsOnTrackSub">Add goals below to start tracking</div>
+    </div>
+    <div class="kpi-cell" id="gsSummaryProjected">
+      <div class="kpi-eyebrow">Projected Corpus (10 yr)</div>
+      {% set _p10 = proj.current_values[-1] | int %}
+      <div class="kpi-value">&#8377;{% if _p10 >= 10000000 %}{{ "%.2f"|format(_p10 / 10000000) }} Cr{% else %}{{ "%.1f"|format(_p10 / 100000) }}L{% endif %}</div>
+      <div class="kpi-sub">At current CAGR · no additional SIP</div>
+    </div>
+  </div>
+
+  <!-- ── Two-column body ── -->
+  <div class="gp-body">
+
+    <!-- LEFT: goal list -->
+    <div>
+      <div class="sec-head">
+        <span class="sec-title">Goals</span>
+        <div class="sec-rule"></div>
+      </div>
+
+      <div class="goal-list" id="goalGrid">
+        <!-- rendered by JS -->
+      </div>
+
+      <button class="add-goal-btn" onclick="toggleForm()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Goal
+      </button>
+
+      <!-- Add / Edit form -->
+      <div class="goal-form-panel" id="goalFormPanel">
+        <div class="gf-title" id="gfTitle">New Goal</div>
+        <div class="gf-grid">
+          <div class="gf-field" style="grid-column:1/-1;">
+            <label>Goal Name</label>
+            <input type="text" id="gfName" placeholder="e.g. Retirement, Child's Education, House Purchase" />
+          </div>
+
+          <!-- Portfolio toggle -->
+          <div style="grid-column:1/-1;display:flex;align-items:center;gap:0.75rem;padding:0.65rem 1rem;background:var(--bg-elevated);border-radius:10px;border:1px solid var(--border);">
+            <label class="gf-toggle">
+              <input type="checkbox" id="gfIncludePort" checked onchange="updateFormOptions()">
+              <span class="gf-toggle-slider"></span>
+            </label>
+            <div>
+              <div style="font-size:0.8rem;font-weight:600;color:var(--text-primary);">Count existing portfolio toward this goal</div>
+              <div id="gfIncludePortLabel" style="font-size:0.65rem;color:var(--text-tertiary);margin-top:0.1rem;">Current portfolio growth will be counted — only the remaining gap needs new investment.</div>
+            </div>
+          </div>
+
+          <div class="gf-field">
+            <label>Target Amount (₹)</label>
+            <input type="number" id="gfTarget" placeholder="e.g. 10000000" oninput="updateFormOptions()" />
+            <div class="gf-hint" id="gfTargetHint"></div>
+          </div>
+          <div class="gf-field">
+            <label>Target Year</label>
+            <input type="number" id="gfYear" placeholder="e.g. 2045" min="2025" max="2070" oninput="updateFormOptions()" />
+          </div>
+
+          <!-- Live option preview -->
+          <div id="gfOptionsPreview" style="grid-column:1/-1;display:none;">
+            <div style="font-size:0.62rem;color:var(--text-tertiary);margin-bottom:0.5rem;">Choose how to fund this goal — click to apply:</div>
+            <div class="gf-options-row">
+              <button type="button" class="gf-option-btn" id="gfOptA" onclick="applyOption('lump')">
+                <span class="gf-opt-type">Option A — Lumpsum today</span>
+                <span class="gf-opt-amount" id="gfOptAVal">—</span>
+                <span class="gf-opt-sub" id="gfOptASub">One-time investment now</span>
+              </button>
+              <button type="button" class="gf-option-btn" id="gfOptB" onclick="applyOption('sip')">
+                <span class="gf-opt-type">Option B — Monthly SIP</span>
+                <span class="gf-opt-amount" id="gfOptBVal">—</span>
+                <span class="gf-opt-sub" id="gfOptBSub">Every month until target year</span>
+              </button>
+            </div>
+            <div style="font-size:0.6rem;color:var(--text-tertiary);margin-top:0.4rem;" id="gfOptNote"></div>
+          </div>
+
+          <div class="gf-field">
+            <label>Monthly SIP (₹) <span style="font-weight:400;text-transform:none;color:var(--text-tertiary);">— or click Option B above</span></label>
+            <input type="number" id="gfSip" placeholder="0" oninput="clearApplied()" />
+          </div>
+          <div class="gf-field">
+            <label>One-time Lumpsum (₹) <span style="font-weight:400;text-transform:none;color:var(--text-tertiary);">— or click Option A above</span></label>
+            <input type="number" id="gfLumpsum" placeholder="0" oninput="clearApplied()" />
+          </div>
+        </div>
+        <div class="gf-actions">
+          <button class="btn-save" onclick="saveGoal()">Save Goal</button>
+          <button class="btn-cancel" onclick="toggleForm()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: sidebar panels -->
+    <div class="gp-sidebar">
+
+      <!-- Insight section (auto-generated) -->
+      <div id="goalInsightSection" style="display:none;">
+        <div class="sec-head">
+          <span class="sec-title">Insights</span>
+          <div class="sec-rule"></div>
+        </div>
+        <div id="goalInsights" class="gp-insights"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Charts (full-width below) ── -->
+  <div class="gp-charts">
+
+    <!-- Projection -->
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div class="chart-card-title">Goal Funding Journey</div>
+        <div class="chart-card-sub">Year-by-year corpus growth toward each goal. ◆ is your target; ● is where you land. Filled area shows corpus built up over time.</div>
+      </div>
+      <div style="height:340px;position:relative;">
+        <canvas id="chartGoalProjection"></canvas>
+      </div>
+      <div class="gfj-stats-footer" id="chartGoalProjectionFooter"></div>
+    </div>
+
+    <!-- SIP impact -->
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div class="chart-card-title">SIP Impact — What If You Invest More?</div>
+        <div class="chart-card-sub">Each row shows when a goal gets fully funded. Adding to your monthly SIP pulls the star earlier.</div>
+      </div>
+      <div id="chartSIPBoost"></div>
+    </div>
+
+    <!-- Return sensitivity -->
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div class="chart-card-title">Return Sensitivity</div>
+        <div class="chart-card-sub">How market returns affect when each goal is fully funded — bear (−2%), base, and bull (+2%) scenarios.</div>
+      </div>
+      <div id="chartSensitivity"></div>
+    </div>
+
+    <!-- Contribution breakdown -->
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div class="chart-card-title">Contribution Breakdown per Goal</div>
+        <div class="chart-card-sub">Where the projected corpus comes from — each segment shows what you've already got, growth on it, your monthly SIPs, and any lumpsum added.</div>
+      </div>
+      <div id="breakdownDonuts"></div>
+    </div>
+
+  </div>
+
+  <!-- ── Full-width summary table (last) ── -->
+  <div id="goalTableFull" class="gp-summary-section" style="display:none;">
+    <div class="sec-head">
+      <span class="sec-title">Summary</span>
+      <div class="sec-rule"></div>
+    </div>
+    <div class="panel" style="padding:0;">
+      <div class="goals-table-wrap">
+        <table class="goals-table">
+          <thead>
+            <tr>
+              <th>Goal</th>
+              <th class="r">Base CAGR</th>
+              <th class="r">Target</th>
+              <th class="r">Projected</th>
+              <th class="r">Gap / Surplus</th>
+              <th class="r">Bear Scenario</th>
+              <th class="r">Extra SIP Needed</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="goalTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CLIENT_ID     = {{ client.client_id | tojson }};
+const MARKET_VALUE  = {{ dashboard_data.summary.total_market_value }};
+const CURRENT_CAGR  = {{ dashboard_data.charts.projection.current_cagr }};
+const CURRENT_YEAR  = new Date().getFullYear();
+let   GOALS         = {{ goals | tojson }};
+let   _editingId    = null;
+let   _projChart        = null;
+let   _donutCharts      = [];
+let   _sensitivityChart = null;
+let   _sipBoostChart    = null;
+let   _formPreviewGoal  = null;
+
+// ── Per-goal CAGR overrides ──
+const goalCAGRs = {};
+function getGoalCAGR(goalId) { return goalCAGRs[goalId] ?? CURRENT_CAGR; }
+function setGoalCAGR(goalId, val) {
+  const v = parseFloat(val);
+  if (!isNaN(v) && v > 0) goalCAGRs[goalId] = v;
+  else delete goalCAGRs[goalId];
+  renderGoals();
+}
+
+// ── Formatting helpers ──
+function fmtL(v) {
+  if (v >= 10000000) return '₹' + (v/10000000).toFixed(2) + ' Cr';
+  if (v >= 100000)   return '₹' + (v/100000).toFixed(1) + 'L';
+  return '₹' + Math.round(v).toLocaleString('en-IN');
+}
+function fmtSIP(v) {
+  if (v >= 100000) return '₹' + (v/100000).toFixed(1) + 'L/mo';
+  return '₹' + Math.round(v).toLocaleString('en-IN') + '/mo';
+}
+
+// ── Core projection math ──
+function project(goal) {
+  const years = goal.target_year - CURRENT_YEAR;
+  if (years <= 0) {
+    const base = goal.include_portfolio !== false ? MARKET_VALUE : 0;
+    const pct  = goal.target_corpus > 0 ? Math.min(100, base / goal.target_corpus * 100) : 100;
+    return { projected: base, gap: goal.target_corpus - base, pct, sipNeeded: 0, years: 0, fromPort: base, fromSIP: 0, fromLump: 0 };
+  }
+  const cagr        = getGoalCAGR(goal.id) / 100;
+  const mRate       = cagr / 12;
+  const months      = years * 12;
+  const inclPort    = goal.include_portfolio !== false;
+  const fromPort    = inclPort ? MARKET_VALUE * Math.pow(1 + cagr, years) : 0;
+  const fromSIP     = goal.monthly_sip > 0
+    ? goal.monthly_sip * (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate)
+    : 0;
+  const fromLump    = (goal.lumpsum || 0) > 0
+    ? (goal.lumpsum) * Math.pow(1 + cagr, years)
+    : 0;
+  const projected   = fromPort + fromSIP + fromLump;
+  const gap         = goal.target_corpus - projected;
+  const pct         = Math.min(100, projected / goal.target_corpus * 100);
+  const sipNeeded   = gap > 0
+    ? gap / ((Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate))
+    : 0;
+  return { projected, gap, pct, sipNeeded, years, fromPort, fromSIP, fromLump };
+}
+
+// ── Corpus projected at any year (for chart lines) ──
+function projectAtYear(goal, yr) {
+  const yrs = yr - CURRENT_YEAR;
+  if (yrs <= 0) return goal.include_portfolio !== false ? MARKET_VALUE : 0;
+  const cagr   = getGoalCAGR(goal.id) / 100;
+  const mRate  = cagr / 12;
+  const months = yrs * 12;
+  const fromPort = goal.include_portfolio !== false
+    ? MARKET_VALUE * Math.pow(1 + cagr, yrs) : 0;
+  const fromSIP  = goal.monthly_sip > 0
+    ? goal.monthly_sip * (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate) : 0;
+  const fromLump = (goal.lumpsum || 0) * Math.pow(1 + cagr, yrs);
+  return fromPort + fromSIP + fromLump;
+}
+
+// ── Same but with a custom CAGR (for return sensitivity) ──
+function projectAtYearWithCagr(goal, yr, cagr) {
+  const yrs = yr - CURRENT_YEAR;
+  if (yrs <= 0) return goal.include_portfolio !== false ? MARKET_VALUE : 0;
+  const mRate  = cagr / 12;
+  const months = yrs * 12;
+  const fromPort = goal.include_portfolio !== false
+    ? MARKET_VALUE * Math.pow(1 + cagr, yrs) : 0;
+  const fromSIP  = goal.monthly_sip > 0
+    ? goal.monthly_sip * (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate) : 0;
+  const fromLump = (goal.lumpsum || 0) * Math.pow(1 + cagr, yrs);
+  return fromPort + fromSIP + fromLump;
+}
+
+// ── Same but with extra monthly SIP on top (for SIP impact chart) ──
+function projectAtYearWithBoost(goal, yr, sipBoost) {
+  const yrs = yr - CURRENT_YEAR;
+  if (yrs <= 0) return goal.include_portfolio !== false ? MARKET_VALUE : 0;
+  const cagr   = CURRENT_CAGR / 100;
+  const mRate  = cagr / 12;
+  const months = yrs * 12;
+  const fromPort = goal.include_portfolio !== false
+    ? MARKET_VALUE * Math.pow(1 + cagr, yrs) : 0;
+  const totalSIP = (goal.monthly_sip || 0) + sipBoost;
+  const fromSIP  = totalSIP > 0
+    ? totalSIP * (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate) : 0;
+  const fromLump = (goal.lumpsum || 0) * Math.pow(1 + cagr, yrs);
+  return fromPort + fromSIP + fromLump;
+}
+
+// ── Icon by goal name ──
+function goalIcon(name) {
+  const n = name.toLowerCase();
+  if (n.includes('retire') || n.includes('pension'))
+    return { cls: 'ig-retire', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' };
+  if (n.includes('edu') || n.includes('school') || n.includes('college') || n.includes('child'))
+    return { cls: 'ig-edu', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>' };
+  if (n.includes('house') || n.includes('home') || n.includes('property') || n.includes('flat'))
+    return { cls: 'ig-house', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' };
+  return { cls: 'ig-generic', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>' };
+}
+
+// ── Arc SVG helper ──
+function arcSVG(pct, color) {
+  const r = 40, cx = 50, cy = 50;
+  const circ = 2 * Math.PI * r;
+  const dash  = circ * Math.min(pct, 100) / 100;
+  return `<svg width="100" height="100" viewBox="0 0 100 100">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(148,163,184,0.1)" stroke-width="7"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="7"
+      stroke-dasharray="${dash} ${circ}" stroke-dashoffset="${circ * 0.25}"
+      stroke-linecap="round" transform="rotate(-90 ${cx} ${cy})" style="transition:stroke-dasharray 0.8s ease"/>
+    <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central"
+      font-size="14" font-weight="800" fill="${color}">${pct.toFixed(0)}%</text>
+  </svg>`;
+}
+
+// ── Render a single goal row (new horizontal design) ──
+function renderCard(goal, idx) {
+  const p    = project(goal);
+  const icon = goalIcon(goal.name);
+  const yearsAway = Math.max(0, goal.target_year - CURRENT_YEAR);
+
+  const color  = p.pct >= 90 ? '#10b981' : p.pct >= 70 ? '#f59e0b' : '#ef4444';
+  const status = p.pct >= 90 ? 'status-good' : p.pct >= 70 ? 'status-close' : 'status-behind';
+  const vClass = p.pct >= 90 ? 'v-good' : p.pct >= 70 ? 'v-close' : 'v-behind';
+  const vLabel = p.pct >= 90 ? 'On Track' : p.pct >= 70 ? 'Close' : 'Behind';
+
+  const isCustomCagr = goalCAGRs[goal.id] != null;
+  const goalCagrVal  = getGoalCAGR(goal.id);
+
+  const sipTip = p.sipNeeded > 100
+    ? `Add <strong>${fmtSIP(p.sipNeeded)}</strong> more SIP/month to fully reach this goal.`
+    : p.gap <= 0
+    ? `Portfolio alone is projected to <strong>exceed this goal</strong>.`
+    : `Marginal gap — a small top-up SIP will cover it.`;
+
+  const gapDisplay = p.gap > 0
+    ? `<span style="color:#ef4444;font-weight:700;">−${fmtL(p.gap)}</span>`
+    : `<span style="color:#10b981;font-weight:700;">+${fmtL(-p.gap)}</span>`;
+
+  return `
+  <div class="goal-row ${status}" style="animation-delay:${idx*0.06}s" id="gc-${goal.id}">
+    <div class="gr-icon ${icon.cls}">${icon.svg}</div>
+
+    <div class="gr-info">
+      <div class="gr-name">${goal.name}</div>
+      <div class="gr-meta">
+        <span>${goal.target_year}</span>
+        <span class="gr-meta-sep">·</span>
+        <span>${yearsAway > 0 ? yearsAway + ' yrs away' : 'This year'}</span>
+        ${goal.include_portfolio === false ? '<span class="gr-meta-sep">·</span><span style="color:#f59e0b;">Standalone</span>' : ''}
+        ${goal.monthly_sip > 0 ? `<span class="gr-meta-sep">·</span><span>SIP ${fmtSIP(goal.monthly_sip)}</span>` : ''}
+      </div>
+      <div class="gr-tip" style="margin-top:0.6rem;">
+        <div>${sipTip}</div>
+        <div style="margin-top:0.5rem;padding-top:0.4rem;border-top:1px solid var(--border-soft);display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+          <span style="font-size:0.6rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-tertiary);">Base CAGR</span>
+          <div style="display:flex;align-items:center;gap:0.3rem;">
+            <input type="number" step="0.1" min="0.1" max="50" value="${goalCagrVal.toFixed(1)}"
+              class="gr-cagr-input"
+              onchange="setGoalCAGR('${goal.id}', this.value)"
+              onclick="event.stopPropagation()" />
+            <span style="font-size:0.7rem;color:var(--text-tertiary);">%</span>
+          </div>
+          <span style="font-size:0.6rem;color:${isCustomCagr ? 'var(--accent-amber)' : 'var(--text-tertiary)'};">
+            ${isCustomCagr ? 'custom · portfolio default ' + CURRENT_CAGR + '%' : 'portfolio default'}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="gr-progress">
+      <div class="gr-bar-row">
+        <div class="gr-bar-track">
+          <div class="gr-bar-fill" style="width:${Math.min(100,p.pct)}%;background:${color};"></div>
+        </div>
+        <span class="gr-bar-pct" style="color:${color}">${p.pct.toFixed(0)}%</span>
+      </div>
+      <div class="gr-amounts">
+        <div class="gr-amount-item">
+          <span class="gr-amount-lbl">Target</span>
+          <span class="gr-amount-val">${fmtL(goal.target_corpus)}</span>
+        </div>
+        <div class="gr-amount-item">
+          <span class="gr-amount-lbl">Projected</span>
+          <span class="gr-amount-val" style="color:${color}">${fmtL(p.projected)}</span>
+        </div>
+        <div class="gr-amount-item">
+          <span class="gr-amount-lbl">${p.gap > 0 ? 'Gap' : 'Surplus'}</span>
+          <span class="gr-amount-val">${gapDisplay}</span>
+        </div>
+      </div>
+    </div>
+
+    <span class="gr-chip ${vClass}">${vLabel}</span>
+
+    <button class="gr-delete" onclick="deleteGoal('${goal.id}')" title="Remove goal">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+    </button>
+  </div>`;
+}
+
+// ── Contribution breakdown — stacked bar per goal ──
+function updateBreakdownChart() {
+  _donutCharts.forEach(c => c.destroy());
+  _donutCharts = [];
+
+  const container = document.getElementById('breakdownDonuts');
+  if (!GOALS.length) {
+    container.innerHTML = '<div class="tl-empty">Add goals to see contribution breakdown.</div>';
+    return;
+  }
+
+  const SLICES = [
+    { label: 'Portfolio today',   color: 'rgba(148,163,184,0.6)' },
+    { label: 'Portfolio growth',  color: 'rgba(0,212,255,0.72)'  },
+    { label: 'SIP contributions', color: 'rgba(16,185,129,0.72)' },
+    { label: 'Lumpsum added',     color: 'rgba(245,158,11,0.72)' },
+  ];
+
+  const blocks = GOALS.map(goal => {
+    const p         = project(goal);
+    const portBaseV  = goal.include_portfolio !== false ? Math.min(MARKET_VALUE, p.fromPort) : 0;
+    const portGrowthV = Math.max(0, p.fromPort - portBaseV);
+    const total     = Math.max(p.projected, 1);
+    const segments  = [
+      { ...SLICES[0], val: portBaseV   },
+      { ...SLICES[1], val: portGrowthV },
+      { ...SLICES[2], val: p.fromSIP   },
+      { ...SLICES[3], val: p.fromLump  },
+    ].filter(s => s.val > 0);
+
+    const bars = segments.map(s => {
+      const pct = (s.val / total * 100).toFixed(1);
+      return `<div class="bkd-segment" style="width:${pct}%;background:${s.color};" title="${s.label}: ${fmtL(s.val)} (${pct}%)"></div>`;
+    }).join('');
+
+    const detailRows = segments.map(s => {
+      const sPct = (s.val / total * 100).toFixed(1);
+      return `<div class="bkd-detail-row">
+        <div class="bkd-detail-lbl">
+          <span class="bkd-detail-dot" style="background:${s.color};"></span>${s.label}
+        </div>
+        <div class="bkd-detail-vals">
+          <span class="bkd-detail-amt">${fmtL(s.val)}</span>
+          <span class="bkd-detail-pct">${sPct}%</span>
+        </div>
+      </div>`;
+    }).join('');
+
+    const gap    = goal.target_corpus - p.projected;
+    const pct    = (p.projected / goal.target_corpus * 100).toFixed(0);
+    const col    = p.pct >= 90 ? '#10b981' : p.pct >= 70 ? '#f59e0b' : '#ef4444';
+
+    return `
+    <div class="bkd-goal-block">
+      <div class="bkd-goal-label">${goal.name} · ${goal.target_year}</div>
+      <div class="bkd-bar-row">
+        <div class="bkd-bar-outer">
+          <div class="bkd-bar-wrap">${bars}</div>
+          <div class="bkd-detail">
+            ${detailRows}
+            <div class="bkd-detail-total">
+              <span style="font-size:0.68rem;font-weight:700;color:var(--text-primary);">Total Projected</span>
+              <span style="font-size:0.82rem;font-weight:800;color:${col};">${fmtL(p.projected)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="bkd-target-panel" style="border-color:${col}33;">
+          <div class="bkd-tp-pct" style="color:${col};">${pct}%</div>
+          <div class="bkd-tp-sub">of target funded</div>
+          <div class="bkd-tp-row">
+            <div class="bkd-tp-lbl">Target</div>
+            <div class="bkd-tp-val" style="color:var(--text-secondary);">${fmtL(goal.target_corpus)}</div>
+          </div>
+          <div class="bkd-tp-row">
+            <div class="bkd-tp-lbl">${gap > 0 ? 'Gap' : 'Surplus'}</div>
+            <div class="bkd-tp-val" style="color:${gap > 0 ? '#ef4444' : '#10b981'};">${gap > 0 ? '−' : '+'}${fmtL(Math.abs(gap))}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  container.innerHTML = `<div class="bkd-wrap">${blocks}</div>`;
+}
+
+// ── Goal insight table & key insights ──
+function renderGoalTable() {
+  const section    = document.getElementById('goalInsightSection');
+  const tablePanel = document.getElementById('goalTableFull');
+  if (!GOALS.length) {
+    section.style.display    = 'none';
+    tablePanel.style.display = 'none';
+    return;
+  }
+  section.style.display    = '';
+  tablePanel.style.display = '';
+
+  document.getElementById('goalTableBody').innerHTML = GOALS.map(goal => {
+    const goalCagr  = getGoalCAGR(goal.id);
+    const baseCagr  = goalCagr / 100;
+    const bearC     = Math.max(0.01, baseCagr - 0.02);
+    const isCustom  = goalCAGRs[goal.id] != null;
+
+    function projAtCagr(cr) {
+      const yrs = goal.target_year - CURRENT_YEAR;
+      if (yrs <= 0) return goal.include_portfolio !== false ? MARKET_VALUE : 0;
+      const mr  = cr / 12, mon = yrs * 12;
+      const port = goal.include_portfolio !== false ? MARKET_VALUE * Math.pow(1 + cr, yrs) : 0;
+      const sip  = goal.monthly_sip > 0 ? goal.monthly_sip * (Math.pow(1+mr,mon)-1)/mr*(1+mr) : 0;
+      const lump = (goal.lumpsum || 0) * Math.pow(1 + cr, yrs);
+      return port + sip + lump;
+    }
+
+    const p         = project(goal);
+    const bearProj  = projAtCagr(bearC);
+    const bearPct   = Math.min(100, bearProj / goal.target_corpus * 100);
+    const col       = p.pct >= 90 ? '#10b981' : p.pct >= 70 ? '#f59e0b' : '#ef4444';
+    const statusLbl = p.pct >= 90 ? 'On Track' : p.pct >= 70 ? 'Close' : 'Behind';
+
+    const extraSIPStr = p.sipNeeded > 100
+      ? `<span style="color:#f59e0b;font-weight:700;">${fmtSIP(p.sipNeeded)}</span>`
+      : p.gap <= 0
+      ? `<span style="color:#10b981;">Not needed</span>`
+      : `<span style="color:#10b981;">Marginal</span>`;
+
+    return `<tr>
+      <td style="font-weight:700;color:var(--text-primary);">${goal.name}</td>
+      <td class="r" style="font-weight:700;color:${isCustom ? 'var(--accent-amber)' : 'var(--text-secondary)'};">${goalCagr.toFixed(1)}%${isCustom ? ' ✎' : ''}</td>
+      <td class="r">${fmtL(goal.target_corpus)}</td>
+      <td class="r" style="color:${col};font-weight:700;">${fmtL(p.projected)}</td>
+      <td class="r" style="color:${p.gap <= 0 ? '#10b981' : '#ef4444'};font-weight:700;">
+        ${p.gap <= 0 ? '+' + fmtL(-p.gap) : '−' + fmtL(p.gap)}
+      </td>
+      <td class="r" style="color:${bearPct >= 90 ? '#10b981' : bearPct >= 70 ? '#f59e0b' : '#ef4444'};">
+        ${bearPct.toFixed(0)}%
+      </td>
+      <td class="r">${extraSIPStr}</td>
+      <td>
+        <span style="font-size:0.65rem;font-weight:700;padding:3px 10px;border-radius:100px;
+          background:${p.pct>=90 ? 'rgba(16,185,129,0.12)' : p.pct>=70 ? 'rgba(245,158,11,0.12)' : 'rgba(239,68,68,0.12)'};
+          color:${col};">${statusLbl}</span>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Auto key insights
+  const onTrack    = GOALS.filter(g => project(g).pct >= 90).length;
+  const behind     = GOALS.filter(g => project(g).pct < 70).length;
+  const bearFailing = GOALS.filter(g => {
+    const bc = Math.max(0.01, getGoalCAGR(g.id) / 100 - 0.02);
+    const yrs = g.target_year - CURRENT_YEAR;
+    if (yrs <= 0) return false;
+    const mr = bc / 12, mon = yrs * 12;
+    const port = g.include_portfolio !== false ? MARKET_VALUE * Math.pow(1+bc,yrs) : 0;
+    const sip  = g.monthly_sip > 0 ? g.monthly_sip * (Math.pow(1+mr,mon)-1)/mr*(1+mr) : 0;
+    const lump = (g.lumpsum || 0) * Math.pow(1+bc, yrs);
+    return (port + sip + lump) / g.target_corpus < 0.9;
+  }).length;
+  const totalExtra = GOALS.reduce((s, g) => s + project(g).sipNeeded, 0);
+
+  const insights = [];
+  if (onTrack === GOALS.length) {
+    insights.push({ color: '#10b981', bg: 'rgba(16,185,129,0.1)', icon: '✓',
+      text: `All ${GOALS.length} goal${GOALS.length>1?'s':''} are on track with your current portfolio and contributions.` });
+  } else if (onTrack > 0) {
+    insights.push({ color: '#00d4ff', bg: 'rgba(0,212,255,0.1)', icon: 'i',
+      text: `${onTrack} of ${GOALS.length} goals are on track. Focus on the ${behind > 0 ? behind + ' behind' : 'remaining'} goal${behind>1?'s':''}.` });
+  }
+  if (behind > 0) {
+    insights.push({ color: '#ef4444', bg: 'rgba(239,68,68,0.1)', icon: '!',
+      text: `${behind} goal${behind>1?'s are':' is'} behind — increase SIP or add a lumpsum to bridge the gap.` });
+  }
+  if (bearFailing > 0) {
+    insights.push({ color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', icon: '▲',
+      text: `${bearFailing} goal${bearFailing>1?'s':''} miss the target in a bear scenario (−2% from base CAGR) — worth padding with extra SIP.` });
+  }
+  if (totalExtra > 500 && behind > 0) {
+    insights.push({ color: '#a78bfa', bg: 'rgba(167,139,250,0.1)', icon: '₹',
+      text: `${fmtSIP(totalExtra)} combined extra SIP each month would fully fund all goals by their target years.` });
+  }
+
+  document.getElementById('goalInsights').innerHTML = insights.map(ins => `
+    <div class="insight-item">
+      <span class="insight-icon" style="background:${ins.bg};color:${ins.color};">${ins.icon}</span>
+      <span class="insight-text">${ins.text}</span>
+    </div>`).join('')
+    || '<div class="insight-item"><span class="insight-text">Add more goals to unlock personalised insights.</span></div>';
+}
+
+// ── Render all goal rows ──
+function renderGoals() {
+  const grid = document.getElementById('goalGrid');
+  if (!GOALS.length) {
+    grid.innerHTML = `<div class="goal-empty">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+      <p>No goals added yet</p>
+      <p>Click "Add Goal" below to define financial targets.</p>
+    </div>`;
+  } else {
+    grid.innerHTML = GOALS.map((g, i) => renderCard(g, i)).join('');
+  }
+
+  const onTrack = GOALS.filter(g => project(g).pct >= 90).length;
+  document.getElementById('gsGoalCount').textContent = GOALS.length;
+  document.getElementById('gsOnTrackSub').textContent = GOALS.length
+    ? `${onTrack} of ${GOALS.length} on track`
+    : 'Add goals below to start tracking';
+
+  updateChart();
+  updateSIPBoostChart();
+  updateSensitivityChart();
+  updateBreakdownChart();
+  renderGoalTable();
+}
+
+// ── Form toggle ──
+function toggleForm(editGoal) {
+  const panel = document.getElementById('goalFormPanel');
+  const open  = panel.classList.toggle('open');
+  if (open) {
+    document.getElementById('gfTitle').textContent = editGoal ? 'Edit Goal' : 'New Goal';
+    document.getElementById('gfName').value      = editGoal?.name             || '';
+    document.getElementById('gfTarget').value    = editGoal?.target_corpus    || '';
+    document.getElementById('gfYear').value      = editGoal?.target_year      || (CURRENT_YEAR + 10);
+    document.getElementById('gfSip').value       = editGoal?.monthly_sip      || '';
+    document.getElementById('gfLumpsum').value   = editGoal?.lumpsum          || '';
+    document.getElementById('gfIncludePort').checked = editGoal?.include_portfolio !== false;
+    _editingId = editGoal?.id || null;
+    document.getElementById('gfOptionsPreview').style.display = 'none';
+    ['gfOptA','gfOptB'].forEach(id => document.getElementById(id).classList.remove('gf-opt-applied'));
+    document.getElementById('gfName').focus();
+    updateFormOptions();
+  } else {
+    _editingId = null;
+    _formPreviewGoal = null;
+    updateChart();
+    updateSIPBoostChart();
+    updateSensitivityChart();
+  }
+}
+
+// ── Form: live options preview ──
+function updateFormOptions() {
+  const target   = parseFloat(document.getElementById('gfTarget').value);
+  const year     = parseInt(document.getElementById('gfYear').value);
+  const inclPort = document.getElementById('gfIncludePort').checked;
+  const preview  = document.getElementById('gfOptionsPreview');
+
+  document.getElementById('gfTargetHint').textContent =
+    !isNaN(target) && target > 0 ? fmtL(target) : '';
+
+  document.getElementById('gfIncludePortLabel').textContent = inclPort
+    ? 'Current portfolio growth will be counted — only the remaining gap needs new investment.'
+    : 'Exclude portfolio — only new SIP/lumpsum will be counted toward this goal.';
+
+  if (isNaN(target) || target <= 0 || isNaN(year) || year <= CURRENT_YEAR) {
+    preview.style.display = 'none';
+    _formPreviewGoal = null;
+    return;
+  }
+
+  const yrs     = year - CURRENT_YEAR;
+  const cagr    = CURRENT_CAGR / 100;
+  const mRate   = cagr / 12;
+  const months  = yrs * 12;
+  const FVFact  = Math.pow(1 + cagr, yrs);
+  const annFact = (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate);
+  const curSip  = parseFloat(document.getElementById('gfSip').value)    || 0;
+  const curLump = parseFloat(document.getElementById('gfLumpsum').value) || 0;
+  const portFV  = inclPort ? MARKET_VALUE * FVFact : 0;
+  const rawGap  = Math.max(0, target - portFV);
+
+  const sipFV       = curSip  > 0 ? curSip  * annFact : 0;
+  const gapAfterSip = Math.max(0, rawGap - sipFV);
+  const optLump     = gapAfterSip > 0 ? gapAfterSip / FVFact  : 0;
+
+  const lumpFV       = curLump > 0 ? curLump * FVFact : 0;
+  const gapAfterLump = Math.max(0, rawGap - lumpFV);
+  const optSIP       = gapAfterLump > 0 ? gapAfterLump / annFact : 0;
+
+  if (rawGap <= 0) {
+    document.getElementById('gfOptAVal').textContent = '₹0';
+    document.getElementById('gfOptBVal').textContent = '₹0 / mo';
+    document.getElementById('gfOptASub').textContent = 'One-time investment now';
+    document.getElementById('gfOptBSub').textContent = `Every month for ${yrs} years`;
+    document.getElementById('gfOptNote').textContent = 'Your existing portfolio already covers this target — no new investment needed.';
+  } else {
+    document.getElementById('gfOptAVal').textContent = fmtL(optLump);
+    document.getElementById('gfOptBVal').textContent = fmtSIP(optSIP);
+    document.getElementById('gfOptASub').textContent = curSip  > 0
+      ? `Top-up lumpsum given your ${fmtSIP(curSip)} SIP`
+      : 'One-time investment now';
+    document.getElementById('gfOptBSub').textContent = curLump > 0
+      ? `Top-up SIP given your ${fmtL(curLump)} lumpsum`
+      : `Every month for ${yrs} years`;
+    const portNote = inclPort
+      ? `Portfolio covers ${fmtL(portFV)} of the target; `
+      : 'No portfolio — ';
+    document.getElementById('gfOptNote').textContent = portNote
+      + (curSip || curLump
+          ? `gap of ${fmtL(rawGap)} — options adjust for your current entries.`
+          : `gap of ${fmtL(rawGap)} to fill.`);
+  }
+
+  document.getElementById('gfOptA').dataset.val = optLump;
+  document.getElementById('gfOptB').dataset.val = optSIP;
+  preview.style.display = '';
+
+  const gName    = document.getElementById('gfName').value.trim() || 'New Goal';
+  _formPreviewGoal = {
+    id: '__preview__', name: gName + ' ✦',
+    target_corpus: target, target_year: year,
+    monthly_sip: curSip, lumpsum: curLump,
+    include_portfolio: inclPort,
+  };
+  updateChart();
+  updateSIPBoostChart();
+  updateSensitivityChart();
+}
+
+function applyOption(type) {
+  const lumpBtn = document.getElementById('gfOptA');
+  const sipBtn  = document.getElementById('gfOptB');
+  if (type === 'lump') {
+    const val = Math.round(parseFloat(lumpBtn.dataset.val) || 0);
+    document.getElementById('gfLumpsum').value = val > 0 ? val : '';
+    document.getElementById('gfSip').value     = '';
+    lumpBtn.classList.add('gf-opt-applied');
+    sipBtn.classList.remove('gf-opt-applied');
+  } else {
+    const val = Math.round(parseFloat(sipBtn.dataset.val) || 0);
+    document.getElementById('gfSip').value     = val > 0 ? val : '';
+    document.getElementById('gfLumpsum').value = '';
+    sipBtn.classList.add('gf-opt-applied');
+    lumpBtn.classList.remove('gf-opt-applied');
+  }
+  updateFormOptions();
+}
+
+function clearApplied() {
+  ['gfOptA','gfOptB'].forEach(id => document.getElementById(id).classList.remove('gf-opt-applied'));
+  updateFormOptions();
+}
+
+// ── Save goal ──
+async function saveGoal() {
+  const name   = document.getElementById('gfName').value.trim();
+  const target = parseFloat(document.getElementById('gfTarget').value);
+  const year   = parseInt(document.getElementById('gfYear').value);
+  const sip          = parseFloat(document.getElementById('gfSip').value)         || 0;
+  const lumpsum      = parseFloat(document.getElementById('gfLumpsum').value)      || 0;
+  const includePort  = document.getElementById('gfIncludePort').checked;
+
+  if (!name) { document.getElementById('gfName').focus(); return; }
+  if (!target || target <= 0) { document.getElementById('gfTarget').focus(); return; }
+  if (!year || year < CURRENT_YEAR) { document.getElementById('gfYear').focus(); return; }
+
+  _formPreviewGoal = null;
+  const payload = { name, target_corpus: target, target_year: year, monthly_sip: sip, lumpsum, include_portfolio: includePort };
+  if (_editingId) payload.id = _editingId;
+
+  const res  = await fetch(`/api/client/${CLIENT_ID}/goals`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (data.status === 'ok') {
+    const existing = GOALS.findIndex(g => g.id === data.goal.id);
+    if (existing >= 0) GOALS[existing] = data.goal;
+    else GOALS.push(data.goal);
+    toggleForm();
+    renderGoals();
+  }
+}
+
+// ── Delete goal ──
+async function deleteGoal(id) {
+  const card = document.getElementById('gc-' + id);
+  if (card) { card.style.opacity = '0.4'; card.style.pointerEvents = 'none'; }
+  await fetch(`/api/client/${CLIENT_ID}/goals/${id}`, { method: 'DELETE' });
+  GOALS = GOALS.filter(g => g.id !== id);
+  renderGoals();
+}
+
+// ── Projection chart ──
+function updateChart() {
+  const canvas   = document.getElementById('chartGoalProjection');
+  const footer   = document.getElementById('chartGoalProjectionFooter');
+  const allGoals = _formPreviewGoal ? [...GOALS, _formPreviewGoal] : GOALS;
+
+  if (_projChart) { _projChart.destroy(); _projChart = null; }
+  if (!allGoals.length) { if (footer) footer.innerHTML = ''; return; }
+
+  const maxYear = Math.max(...allGoals.map(g => g.target_year));
+  const years   = Array.from({ length: maxYear - CURRENT_YEAR + 1 }, (_, i) => CURRENT_YEAR + i);
+  const PALETTE = ['#00d4ff','#10b981','#f59e0b','#a78bfa','#f472b6','#38bdf8'];
+  const fmtV    = v => v >= 100 ? `₹${(v/100).toFixed(2)} Cr` : `₹${v.toFixed(1)}L`;
+
+  const datasets = [];
+  allGoals.forEach((goal, i) => {
+    const color   = PALETTE[i % PALETTE.length];
+    const targetL = +(goal.target_corpus / 100000).toFixed(1);
+    const goalYrs = years.filter(yr => yr <= goal.target_year);
+
+    // Filled corpus line
+    datasets.push({
+      label: goal.name,
+      data: goalYrs.map(yr => ({ x: yr, y: +(projectAtYear(goal, yr) / 100000).toFixed(1) })),
+      borderColor: color, backgroundColor: color + '18',
+      borderWidth: 2.5, fill: 'origin', tension: 0.4,
+      pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: color,
+    });
+
+    // Dashed target level line
+    datasets.push({
+      label: `__target_${i}`,
+      data: [{ x: CURRENT_YEAR, y: targetL }, { x: goal.target_year, y: targetL }],
+      borderColor: color + '40', borderWidth: 1.5, borderDash: [6, 4],
+      fill: false, tension: 0, pointRadius: 0, pointHoverRadius: 0,
+    });
+  });
+
+  const markerPlugin = {
+    id: 'goalMarkers',
+    afterDraw(chart) {
+      const { ctx, scales: { x, y }, chartArea: { top, bottom, left, right } } = chart;
+      allGoals.forEach((goal, i) => {
+        const color   = PALETTE[i % PALETTE.length];
+        const xPx     = x.getPixelForValue(goal.target_year);
+        const targetL = +(goal.target_corpus / 100000).toFixed(1);
+        const projL   = +(projectAtYear(goal, goal.target_year) / 100000).toFixed(1);
+        const yTargPx = y.getPixelForValue(targetL);
+        const yProjPx = y.getPixelForValue(projL);
+        if (!xPx || xPx < left || xPx > right + 1) return;
+
+        ctx.save();
+
+        // Vertical dashed line at target year
+        ctx.beginPath();
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = color + '28';
+        ctx.lineWidth = 1.5;
+        ctx.moveTo(xPx, top);
+        ctx.lineTo(xPx, bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Diamond at target
+        if (yTargPx >= top && yTargPx <= bottom) {
+          const s = 7;
+          ctx.beginPath();
+          ctx.moveTo(xPx, yTargPx - s);
+          ctx.lineTo(xPx + s, yTargPx);
+          ctx.lineTo(xPx, yTargPx + s);
+          ctx.lineTo(xPx - s, yTargPx);
+          ctx.closePath();
+          ctx.fillStyle = color + '55';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Dot at projected
+        if (yProjPx >= top && yProjPx <= bottom) {
+          ctx.beginPath();
+          ctx.arc(xPx, yProjPx, 5, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+
+        // Gap/surplus connector
+        if (yTargPx >= top && yTargPx <= bottom && yProjPx >= top && yProjPx <= bottom && Math.abs(yTargPx - yProjPx) > 5) {
+          ctx.beginPath();
+          ctx.setLineDash([2, 3]);
+          ctx.strokeStyle = color + '60';
+          ctx.lineWidth = 1;
+          ctx.moveTo(xPx, yTargPx);
+          ctx.lineTo(xPx, yProjPx);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Goal name + gap/surplus label
+        const gap    = goal.target_corpus - projectAtYear(goal, goal.target_year);
+        const labelY = Math.min(bottom - 30, Math.max(top + 6, yProjPx - 24));
+        ctx.font = '600 9px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = color;
+        ctx.fillText(goal.name, xPx + 9, labelY);
+        ctx.font = '700 8.5px system-ui, sans-serif';
+        ctx.fillStyle = gap <= 0 ? '#10b981' : '#ef4444';
+        ctx.fillText(gap <= 0 ? `+${fmtL(-gap)}` : `−${fmtL(gap)}`, xPx + 9, labelY + 12);
+
+        ctx.restore();
+      });
+    }
+  };
+
+  _projChart = new Chart(canvas, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 700, easing: 'easeOutCubic' },
+      layout: { padding: { right: 20, top: 8 } },
+      plugins: {
+        legend: {
+          position: 'top',
+          labels: {
+            color: '#94a3b8', boxWidth: 10, padding: 18, font: { size: 11 },
+            filter: item => !item.text.startsWith('__'),
+          }
+        },
+        tooltip: {
+          mode: 'index', intersect: false,
+          filter: item => !item.dataset.label.startsWith('__'),
+          callbacks: {
+            label: ctx => {
+              const goal = allGoals[Math.floor(ctx.datasetIndex / 2)];
+              if (!goal) return '';
+              const val = ctx.parsed.y * 100000;
+              const pct = (val / goal.target_corpus * 100).toFixed(0);
+              return ` ${ctx.dataset.label}: ${fmtV(ctx.parsed.y)} (${pct}% of target)`;
+            }
+          }
+        }
+      },
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: {
+          type: 'linear', min: CURRENT_YEAR, max: maxYear,
+          ticks: { color: '#64748b', font: { size: 10 }, callback: v => v % 5 === 0 ? v : '' },
+          grid: { color: 'rgba(148,163,184,0.1)' },
+          border: { color: 'rgba(148,163,184,0.2)' },
+        },
+        y: {
+          ticks: { color: '#64748b', font: { size: 10 }, maxTicksLimit: 6, callback: v => fmtV(v) },
+          grid: { color: 'rgba(148,163,184,0.08)' },
+          border: { color: 'rgba(148,163,184,0.15)' },
+        }
+      }
+    },
+    plugins: [markerPlugin],
+  });
+
+  // Funded-date footer chips
+  if (footer) {
+    const MAX_SCAN = 40;
+    footer.innerHTML = allGoals.map((goal, i) => {
+      const color  = PALETTE[i % PALETTE.length];
+      const cagr   = getGoalCAGR(goal.id) / 100;
+      const funded = findFundedMonth((g, yrs) => projectAtFracWithCagr(g, yrs, cagr), goal, MAX_SCAN);
+      const gap    = goal.target_corpus - projectAtYear(goal, goal.target_year);
+      if (funded) {
+        const monthsToTarget = (goal.target_year - CURRENT_YEAR) * 12;
+        const diff = monthsToTarget - funded.totalMonths;
+        const timing = diff > 0 ? `${fmtDuration(diff)} early`
+                     : diff < 0 ? `${fmtDuration(-diff)} after target`
+                     : 'exactly on target';
+        return `<div class="gfj-stat-chip" style="border-color:${color}33;">
+          <div class="gfj-chip-label" style="color:${color};">${goal.name}</div>
+          <div class="gfj-chip-val" style="color:${color};">Funded ${funded.label}</div>
+          <div class="gfj-chip-sub">${fmtDuration(funded.totalMonths)} away · ${timing}</div>
+        </div>`;
+      } else {
+        return `<div class="gfj-stat-chip" style="border-color:rgba(239,68,68,0.3);">
+          <div class="gfj-chip-label" style="color:#ef4444;">${goal.name}</div>
+          <div class="gfj-chip-val" style="color:#ef4444;">Not funded by ${goal.target_year}</div>
+          <div class="gfj-chip-sub">Gap: ${fmtL(Math.max(0, gap))} at target year</div>
+        </div>`;
+      }
+    }).join('');
+  }
+}
+
+// ── Month-precision funded finder ──
+// Returns { year, month (1-12) } or null
+function findFundedMonth(projectFn, goal, maxYears) {
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  for (let m = 1; m <= maxYears * 12; m++) {
+    const yrs     = m / 12;
+    const yr      = CURRENT_YEAR + Math.floor(m / 12);
+    const mo      = m % 12; // 0 = December of prev year
+    const corpus  = projectFn(goal, yrs);
+    if (corpus >= goal.target_corpus) {
+      const calYear  = CURRENT_YEAR + Math.floor((m - 1) / 12);
+      const calMonth = ((m - 1) % 12); // 0-indexed
+      return { year: calYear, month: calMonth, label: `${MONTHS[calMonth]} ${calYear}`, totalMonths: m - 1 };
+    }
+  }
+  return null;
+}
+
+// projectFn for boost: takes (goal, fractionalYears)
+function projectAtFracWithBoost(goal, yrs, sipBoost) {
+  if (yrs <= 0) return goal.include_portfolio !== false ? MARKET_VALUE : 0;
+  const cagr     = getGoalCAGR(goal.id) / 100;
+  const mRate    = cagr / 12;
+  const months   = yrs * 12;
+  const fromPort = goal.include_portfolio !== false ? MARKET_VALUE * Math.pow(1 + cagr, yrs) : 0;
+  const totalSIP = (goal.monthly_sip || 0) + sipBoost;
+  const fromSIP  = totalSIP > 0 ? totalSIP * (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate) : 0;
+  const fromLump = (goal.lumpsum || 0) * Math.pow(1 + cagr, yrs);
+  return fromPort + fromSIP + fromLump;
+}
+
+function projectAtFracWithCagr(goal, yrs, cagr) {
+  if (yrs <= 0) return goal.include_portfolio !== false ? MARKET_VALUE : 0;
+  const mRate    = cagr / 12;
+  const months   = yrs * 12;
+  const fromPort = goal.include_portfolio !== false ? MARKET_VALUE * Math.pow(1 + cagr, yrs) : 0;
+  const fromSIP  = goal.monthly_sip > 0 ? goal.monthly_sip * (Math.pow(1 + mRate, months) - 1) / mRate * (1 + mRate) : 0;
+  const fromLump = (goal.lumpsum || 0) * Math.pow(1 + cagr, yrs);
+  return fromPort + fromSIP + fromLump;
+}
+
+function fmtDuration(totalMonths) {
+  const y = Math.floor(totalMonths / 12);
+  const m = totalMonths % 12;
+  if (y === 0) return `${m} mo`;
+  if (m === 0) return `${y} yr${y !== 1 ? 's' : ''}`;
+  return `${y} yr${y !== 1 ? 's' : ''} ${m} mo`;
+}
+
+function fmtMonthDiff(mA, mB) {
+  // mB sooner than mA by how much?
+  const diff = mA - mB;
+  if (diff <= 0) return null;
+  return fmtDuration(diff);
+}
+
+// ── Shared timeline renderer (per-goal x-axis, month precision) ──
+// scenariosOrFn: array shared across all goals, OR function(goal) → array for per-goal scenarios
+function renderTimeline(containerId, allGoals, scenariosOrFn, summaryTitle) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!allGoals.length) {
+    el.innerHTML = '<div class="tl-empty">Add goals to see this chart.</div>';
+    return;
+  }
+
+  const MAX_SCAN = 40; // years
+
+  // Build goal blocks — each with its own x-axis and own scenarios
+  const goalBlocks = allGoals.map((goal) => {
+    const scenarios  = typeof scenariosOrFn === 'function' ? scenariosOrFn(goal) : scenariosOrFn;
+    const goalFunded = scenarios.map(sc => findFundedMonth(sc.projectFrac, goal, MAX_SCAN));
+
+    // Per-goal axis: from CURRENT_YEAR to max funded year + small buffer
+    const validYrs = goalFunded.filter(Boolean).map(f => f.year);
+    const axisMin  = CURRENT_YEAR;
+    const axisMax  = validYrs.length ? Math.max(...validYrs) + 1 : CURRENT_YEAR + 5;
+    const axisSpan = axisMax - axisMin;
+
+    // x position as % (fractional year for month precision)
+    function xPct(f) {
+      if (!f) return null;
+      const fracYr = f.year + f.month / 12 - axisMin;
+      return Math.min(97, Math.max(2, (fracYr / axisSpan) * 100)).toFixed(2);
+    }
+
+    // Axis year labels
+    const step = axisSpan <= 4 ? 1 : axisSpan <= 10 ? 2 : axisSpan <= 20 ? 5 : 10;
+    const axisLabels = [];
+    for (let y = Math.ceil(axisMin / step) * step; y <= axisMax; y += step) axisLabels.push(y);
+
+    const rows = scenarios.map((sc, si) => {
+      const f   = goalFunded[si];
+      const pct = xPct(f);
+
+      const callout = f ? `
+        <div class="tl-callout" style="left:${pct}%;border-color:${sc.color}55;">
+          <div class="tl-callout-year" style="color:${sc.color};">${f.label}</div>
+          <div class="tl-callout-sub">${fmtDuration(f.totalMonths)} away</div>
+        </div>` : '';
+
+      const star = f ? `
+        <div class="tl-star-wrap" style="left:${pct}%;top:50%;">
+          <div class="tl-star" style="color:${sc.color};">★</div>
+        </div>` : `
+        <div style="position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:0.63rem;color:${sc.color}44;">beyond ${MAX_SCAN}yr window</div>`;
+
+      return `
+      <div class="tl-row">
+        <div class="tl-scenario-label">
+          <div class="tl-sc-name" style="color:${sc.color};">${sc.name}</div>
+          <div class="tl-sc-sub">${sc.sub}</div>
+        </div>
+        <div class="tl-track-wrap">
+          <div class="tl-track-line" style="color:${sc.color};"></div>
+          <div class="tl-axis-dots">${Array(9).fill('<div class="tl-axis-dot"></div>').join('')}</div>
+          ${callout}
+          ${star}
+        </div>
+      </div>`;
+    }).join('');
+
+    return `
+    <div class="tl-goal-block">
+      <div class="tl-goal-label">${goal.name} · target ${goal.target_year}</div>
+      <div class="tl-body">
+        <div class="tl-rows">
+          ${rows}
+          <div class="tl-axis">
+            ${axisLabels.map(y => `<div class="tl-axis-lbl">${y}</div>`).join('')}
+          </div>
+        </div>
+        ${buildSummary(goalFunded, scenarios, summaryTitle)}
+      </div>
+    </div>`;
+  }).join('');
+
+  el.innerHTML = `<div class="tl-wrap">${goalBlocks}</div>`;
+}
+
+function buildSummary(goalFunded, scenarios, title) {
+  const baseF = goalFunded[0];
+  const extras = scenarios.slice(1).map((sc, i) => {
+    const f = goalFunded[i + 1];
+    if (!f || !baseF) return null;
+    const saved = fmtMonthDiff(baseF.totalMonths, f.totalMonths);
+    if (!saved) return null;
+    return { color: sc.color, label: sc.name, saved };
+  }).filter(Boolean);
+
+  if (!extras.length) return `
+    <div class="tl-summary">
+      <div class="tl-summary-title">${title}</div>
+      <div style="font-size:0.65rem;color:var(--text-tertiary);line-height:1.5;">On track with current plan.</div>
+    </div>`;
+
+  const items = extras.map(e => `
+    <div class="tl-summary-item" style="border-color:${e.color}33;">
+      <div class="tl-summary-delta" style="color:${e.color};">${e.saved} sooner</div>
+      <div class="tl-summary-desc">${e.label}</div>
+    </div>`).join('');
+
+  return `
+    <div class="tl-summary">
+      <div class="tl-summary-title">${title}</div>
+      ${items}
+    </div>`;
+}
+
+// ── SIP Impact chart ──
+function updateSIPBoostChart() {
+  const allGoals = _formPreviewGoal ? [...GOALS, _formPreviewGoal] : GOALS;
+  if (_sipBoostChart) { _sipBoostChart = null; }
+
+  const scenarios = [
+    { name: 'Current SIP',  sub: 'your current plan',        color: '#00d4ff',
+      projectFrac: (g, yrs) => projectAtFracWithBoost(g, yrs, 0) },
+    { name: '+₹5,000/mo',   sub: 'add ₹5k to monthly SIP',  color: '#10b981',
+      projectFrac: (g, yrs) => projectAtFracWithBoost(g, yrs, 5000) },
+    { name: '+₹10,000/mo',  sub: 'add ₹10k to monthly SIP', color: '#a78bfa',
+      projectFrac: (g, yrs) => projectAtFracWithBoost(g, yrs, 10000) },
+  ];
+
+  renderTimeline('chartSIPBoost', allGoals, scenarios, 'Reach goal sooner by:');
+}
+
+// ── Return Sensitivity chart — uses each goal's own base CAGR ──
+function updateSensitivityChart() {
+  const allGoals = _formPreviewGoal ? [...GOALS, _formPreviewGoal] : GOALS;
+  if (_sensitivityChart) { _sensitivityChart = null; }
+
+  const scenariosFn = goal => {
+    const base = getGoalCAGR(goal.id) / 100;
+    const bear = Math.max(0.01, base - 0.02);
+    const bull = base + 0.02;
+    return [
+      { name: 'Bear Market', sub: `${(bear*100).toFixed(1)}% CAGR`, color: '#ef4444',
+        projectFrac: (g, yrs) => projectAtFracWithCagr(g, yrs, bear) },
+      { name: 'Base Case',   sub: `${(base*100).toFixed(1)}% CAGR`, color: '#00d4ff',
+        projectFrac: (g, yrs) => projectAtFracWithCagr(g, yrs, base) },
+      { name: 'Bull Market', sub: `${(bull*100).toFixed(1)}% CAGR`, color: '#10b981',
+        projectFrac: (g, yrs) => projectAtFracWithCagr(g, yrs, bull) },
+    ];
+  };
+
+  renderTimeline('chartSensitivity', allGoals, scenariosFn, 'Higher returns save:');
+}
+// Initial render
+renderGoals();
+</script>
+{% endblock %}

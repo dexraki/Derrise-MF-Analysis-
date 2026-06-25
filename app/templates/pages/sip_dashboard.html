@@ -1,0 +1,1013 @@
+{% extends "layout/base.html" %}
+{% block title %}SIP Dashboard — {{ client.client_name }} — Plan With Robin{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg-base:     #060b18;
+    --bg-surface:  #0d1526;
+    --bg-elevated: #111d35;
+    --border:      rgba(148,163,184,0.12);
+    --border-soft: rgba(148,163,184,0.07);
+    --text-primary:   #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-tertiary:  #64748b;
+    --accent:       #00d4ff;
+    --accent-green: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-red:   #ef4444;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ── Root ── */
+  .sd-root { max-width: 1360px; margin: 0 auto; padding: 0 2.5rem 6rem; }
+
+  /* ── Hero ── */
+  .sd-hero {
+    display: grid; grid-template-columns: 1fr auto;
+    align-items: end; gap: 2rem;
+    padding: 2.5rem 0 2rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2rem;
+  }
+  .sd-eyebrow {
+    display: flex; align-items: center; gap: 0.5rem;
+    font-size: 0.67rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--accent); margin-bottom: 0.65rem;
+  }
+  .sd-eyebrow span { color: var(--text-tertiary); }
+  .sd-title {
+    font-size: clamp(1.7rem, 3.5vw, 2.4rem);
+    font-weight: 900; letter-spacing: -0.04em;
+    color: var(--text-primary); line-height: 1.1;
+  }
+  .sd-title em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--accent), var(--accent-green));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .sd-sub { font-size: 0.83rem; color: var(--text-secondary); margin-top: 0.4rem; }
+  .sd-hero-btns { display: flex; gap: 0.65rem; }
+  .sd-back {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    padding: 0.6rem 1.1rem;
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 10px; font-size: 0.8rem; color: var(--text-secondary);
+    text-decoration: none; white-space: nowrap;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .sd-back:hover { color: var(--text-primary); border-color: rgba(148,163,184,0.25); }
+
+  /* ── Tabs ── */
+  .sd-tabs {
+    display: flex; gap: 0; margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .sd-tab {
+    padding: 0.8rem 1.5rem; font-size: 0.83rem; font-weight: 600;
+    color: var(--text-tertiary); cursor: pointer; border: none;
+    background: none; border-bottom: 2px solid transparent;
+    transition: color 0.2s, border-color 0.2s; margin-bottom: -1px;
+  }
+  .sd-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .sd-tab-panel { display: none; }
+  .sd-tab-panel.active { display: block; }
+
+  /* ── Stat strip ── */
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; margin-bottom: 2rem;
+  }
+  .stat-cell {
+    background: var(--bg-surface);
+    padding: 1.25rem 1.5rem;
+    display: flex; flex-direction: column; gap: 0.25rem;
+    position: relative;
+  }
+  .stat-cell::after {
+    content: ''; position: absolute; top: 1.2rem; right: 0;
+    height: calc(100% - 2.4rem); width: 1px; background: var(--border);
+  }
+  .stat-cell:last-child::after { display: none; }
+  .stat-eyebrow { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-tertiary); }
+  .stat-value { font-size: 1.65rem; font-weight: 900; letter-spacing: -0.03em; color: var(--text-primary); line-height: 1; }
+  .stat-value.accent { color: var(--accent); }
+  .stat-value.green  { color: var(--accent-green); }
+  .stat-value.red    { color: var(--accent-red); }
+  .stat-value.amber  { color: var(--accent-amber); }
+  .stat-sub { font-size: 0.68rem; color: var(--text-tertiary); margin-top: 0.1rem; }
+
+  /* ── Section head ── */
+  .sec-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+  .sec-title { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-tertiary); white-space: nowrap; }
+  .sec-rule { flex: 1; height: 1px; background: var(--border); }
+
+  /* ── Holdings table ── */
+  .holdings-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden; margin-bottom: 2rem;
+  }
+  .holdings-table { width: 100%; border-collapse: collapse; }
+  .holdings-table th {
+    font-size: 0.58rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text-tertiary);
+    padding: 0.7rem 1.25rem; text-align: left;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+    background: var(--bg-elevated);
+  }
+  .holdings-table th.r { text-align: right; }
+  .holdings-table td {
+    padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border-soft);
+    font-size: 0.82rem; color: var(--text-secondary); vertical-align: middle;
+  }
+  .holdings-table td.r { text-align: right; }
+  .holdings-table tr:last-child td { border-bottom: none; }
+  .holdings-table tr:hover td { background: rgba(148,163,184,0.025); }
+  .fund-name-cell { font-weight: 700; color: var(--text-primary); font-size: 0.85rem; }
+  .fund-sub { font-size: 0.65rem; color: var(--text-tertiary); margin-top: 0.15rem; }
+
+  /* Status badge */
+  .badge {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    padding: 0.2rem 0.65rem; border-radius: 100px;
+    font-size: 0.62rem; font-weight: 700; white-space: nowrap;
+  }
+  .badge-success { background: rgba(16,185,129,0.12); color: var(--accent-green); }
+  .badge-fail    { background: rgba(239,68,68,0.12);  color: var(--accent-red); }
+  .badge-pending { background: rgba(245,158,11,0.12); color: var(--accent-amber); }
+
+  /* ── Donut row ── */
+  .donut-row {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 1rem; margin-bottom: 2rem;
+  }
+  .donut-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.25rem;
+  }
+  .donut-card-title { font-size: 0.75rem; font-weight: 700; color: var(--text-primary); margin-bottom: 1rem; }
+  .donut-wrap { position: relative; width: 110px; height: 110px; margin: 0 auto 1rem; }
+  .donut-wrap canvas { width: 110px !important; height: 110px !important; }
+  .donut-legend { display: flex; flex-direction: column; gap: 0.4rem; }
+  .donut-legend-item { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .donut-legend-left { display: flex; align-items: center; gap: 0.45rem; }
+  .donut-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .donut-label { font-size: 0.68rem; color: var(--text-secondary); }
+  .donut-val { font-size: 0.68rem; font-weight: 700; color: var(--text-primary); }
+
+  /* ── Insight cards ── */
+  .insight-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-bottom: 2rem; }
+  .insight-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.35rem 1.5rem;
+    display: flex; flex-direction: column; gap: 0.5rem;
+  }
+  .ic-eyebrow { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-tertiary); }
+  .ic-name { font-size: 1rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.02em; }
+  .ic-meta { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .ic-chip {
+    display: flex; flex-direction: column; gap: 0.1rem;
+    background: var(--bg-elevated); border-radius: 8px;
+    padding: 0.4rem 0.75rem;
+  }
+  .ic-chip-lbl { font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); }
+  .ic-chip-val { font-size: 0.9rem; font-weight: 800; color: var(--accent); }
+
+  /* ── Charts side-by-side ── */
+  .chart-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem; }
+  .chart-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.35rem 1.5rem;
+  }
+  .chart-card-title { font-size: 0.82rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.25rem; }
+  .chart-card-sub { font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 1.1rem; line-height: 1.5; }
+
+  /* ── Stress test ── */
+  .stress-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1.5rem; margin-bottom: 2rem;
+  }
+  .stress-header { margin-bottom: 1.25rem; }
+  .stress-title { font-size: 0.9rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.25rem; }
+  .stress-sub { font-size: 0.72rem; color: var(--text-secondary); }
+  .stress-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.25rem; }
+  .stress-scenario {
+    background: var(--bg-elevated); border-radius: 12px; padding: 1.1rem 1.25rem;
+    border: 1px solid var(--border);
+  }
+  .stress-scenario-label { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-red); margin-bottom: 0.75rem; }
+  .stress-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+  .stress-row-label { font-size: 0.68rem; color: var(--text-tertiary); }
+  .stress-row-val { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); }
+  .stress-row-val.red { color: var(--accent-red); }
+  .stress-row-val.amber { color: var(--accent-amber); }
+  .stress-bar-track { height: 4px; background: rgba(239,68,68,0.1); border-radius: 100px; margin-top: 0.75rem; overflow: hidden; }
+  .stress-bar-fill { height: 100%; border-radius: 100px; background: var(--accent-red); transition: width 0.8s ease; }
+  .stress-note { font-size: 0.68rem; color: var(--text-tertiary); padding: 0.75rem 1rem; background: var(--bg-elevated); border-radius: 9px; line-height: 1.6; }
+
+  /* ── NAV 52w ── */
+  .nav-fund-row { margin-bottom: 1.1rem; }
+  .nav-fund-row:last-child { margin-bottom: 0; }
+  .nav-fund-label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem; }
+  .nav-fund-name { font-size: 0.75rem; font-weight: 600; color: var(--text-primary); }
+  .nav-fund-nav { font-size: 0.7rem; font-weight: 700; color: var(--accent); }
+  .nav-track { position: relative; height: 8px; background: rgba(148,163,184,0.1); border-radius: 100px; }
+  .nav-fill { position: absolute; left: 0; top: 0; height: 100%; background: linear-gradient(90deg, var(--accent-green), var(--accent)); border-radius: 100px; transition: width 0.8s ease; }
+  .nav-marker { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 12px; height: 12px; background: var(--accent); border: 2px solid var(--bg-surface); border-radius: 50%; }
+  .nav-extremes { display: flex; justify-content: space-between; margin-top: 0.3rem; }
+  .nav-extreme { font-size: 0.6rem; color: var(--text-tertiary); }
+
+  /* ── Goal planner (Tab 2) ── */
+  .gp-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; margin-bottom: 2rem;
+  }
+  .gp-cell { background: var(--bg-surface); padding: 1.25rem 1.5rem; position: relative; }
+  .gp-cell::after { content: ''; position: absolute; top: 1.2rem; right: 0; height: calc(100% - 2.4rem); width: 1px; background: var(--border); }
+  .gp-cell:last-child::after { display: none; }
+
+  .goal-list { display: flex; flex-direction: column; gap: 0.85rem; margin-bottom: 1.25rem; }
+  .goal-row {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.25rem 1.5rem;
+    display: grid; grid-template-columns: 1fr auto auto;
+    gap: 1.25rem; align-items: center;
+    animation: fadeUp 0.3s ease both;
+    position: relative; overflow: hidden;
+  }
+  .goal-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 3px 0 0 3px; }
+  .goal-row.g-good::before   { background: var(--accent-green); }
+  .goal-row.g-behind::before { background: var(--accent-red); }
+  .gr-name { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); }
+  .gr-meta { font-size: 0.7rem; color: var(--text-tertiary); margin-top: 0.15rem; }
+  .gr-bar-wrap { display: flex; align-items: center; gap: 0.65rem; min-width: 180px; }
+  .gr-track { flex: 1; height: 5px; background: rgba(148,163,184,0.1); border-radius: 100px; overflow: hidden; }
+  .gr-fill { height: 100%; border-radius: 100px; }
+  .gr-pct { font-size: 0.78rem; font-weight: 800; min-width: 38px; text-align: right; }
+  .gr-del {
+    background: none; border: none; cursor: pointer; color: var(--text-tertiary);
+    padding: 6px; border-radius: 7px; transition: all 0.2s; opacity: 0;
+  }
+  .goal-row:hover .gr-del { opacity: 1; }
+  .gr-del:hover { color: var(--accent-red); background: rgba(239,68,68,0.1); }
+
+  .add-goal-btn {
+    display: inline-flex; align-items: center; gap: 0.55rem;
+    padding: 0.7rem 1.4rem;
+    background: rgba(0,212,255,0.07); border: 1px solid rgba(0,212,255,0.22);
+    color: var(--accent); border-radius: 10px;
+    font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; margin-bottom: 1.5rem;
+  }
+  .add-goal-btn:hover { background: rgba(0,212,255,0.13); border-color: rgba(0,212,255,0.4); }
+
+  .goal-form-panel {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1.75rem 2rem;
+    display: none; animation: fadeUp 0.25s ease both; margin-bottom: 1.5rem;
+  }
+  .goal-form-panel.open { display: block; }
+  .gf-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+  .gf-field label { display: block; font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: 0.4rem; }
+  .gf-field input {
+    width: 100%; background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: 9px; padding: 0.6rem 0.9rem;
+    font-size: 0.88rem; color: var(--text-primary); outline: none;
+    transition: border-color 0.2s;
+  }
+  .gf-field input:focus { border-color: rgba(0,212,255,0.4); }
+  .gf-hint { font-size: 0.63rem; color: var(--accent); margin-top: 0.3rem; font-weight: 600; }
+  .gf-actions { display: flex; gap: 0.75rem; }
+  .btn-save {
+    padding: 0.65rem 1.75rem; background: var(--accent); color: #060b18;
+    border: none; border-radius: 9px; font-size: 0.85rem; font-weight: 800;
+    cursor: pointer; transition: opacity 0.2s;
+  }
+  .btn-save:hover { opacity: 0.85; }
+  .btn-cancel {
+    padding: 0.65rem 1.25rem; background: transparent;
+    border: 1px solid var(--border); color: var(--text-secondary);
+    border-radius: 9px; font-size: 0.85rem; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-cancel:hover { border-color: rgba(148,163,184,0.3); color: var(--text-primary); }
+
+  /* Goal projection chart */
+  .goal-proj-card {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1.5rem; margin-top: 1.5rem;
+  }
+
+  /* Empty states */
+  .empty-state {
+    text-align: center; padding: 3.5rem 2rem;
+    background: var(--bg-surface); border: 1px dashed rgba(148,163,184,0.15);
+    border-radius: 14px; color: var(--text-tertiary);
+    margin-bottom: 1rem;
+  }
+  .empty-state p { font-size: 0.82rem; margin-top: 0.5rem; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 900px) {
+    .stat-strip { grid-template-columns: repeat(2, 1fr); }
+    .donut-row  { grid-template-columns: 1fr; }
+    .chart-pair { grid-template-columns: 1fr; }
+    .stress-grid { grid-template-columns: 1fr; }
+    .insight-row { grid-template-columns: 1fr; }
+    .sd-root { padding: 0 1.25rem 5rem; }
+    .gf-grid { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set s  = dashboard_data.summary %}
+{% set ch = dashboard_data.charts %}
+{% set ins = dashboard_data.insights %}
+
+<div class="sd-root">
+
+  <!-- Hero -->
+  <div class="sd-hero">
+    <div>
+      <div class="sd-eyebrow">
+        <a href="{{ url_for('clients.home') }}" style="color:inherit;text-decoration:none;">Clients</a>
+        <span>/</span>
+        <span style="color:var(--text-secondary);">SIP Dashboard</span>
+      </div>
+      <h1 class="sd-title">{{ client.client_name }}'s <em>SIP Portfolio</em></h1>
+      <p class="sd-sub">Fund performance &amp; SIP status — powered by live mfapi.in data.</p>
+    </div>
+    <div class="sd-hero-btns">
+      <a href="{{ url_for('sip.sip_input_page', client_id=client.client_id) }}" class="sd-back">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        Edit SIPs
+      </a>
+      <a href="{{ url_for('clients.home') }}" class="sd-back">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        Home
+      </a>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="sd-tabs">
+    <button class="sd-tab active" onclick="switchTab('portfolio', this)">Portfolio Analysis</button>
+    <button class="sd-tab" onclick="switchTab('goals', this)">SIP Goal Planner</button>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       TAB 1: Portfolio Analysis
+  ════════════════════════════════════════════════ -->
+  <div class="sd-tab-panel active" id="tab-portfolio">
+
+    {% if not sip_funds %}
+    <div class="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.25;margin-bottom:1rem;"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+      <p>No SIP funds added yet.</p>
+      <p style="margin-top:0.5rem;">
+        <a href="{{ url_for('sip.sip_input_page', client_id=client.client_id) }}"
+           style="color:var(--accent);font-weight:700;">Add SIP funds →</a>
+      </p>
+    </div>
+    {% else %}
+
+    <!-- Stat strip -->
+    <div class="stat-strip">
+      <div class="stat-cell">
+        <div class="stat-eyebrow">Total Monthly SIP</div>
+        <div class="stat-value accent">&#8377;{{ "{:,.0f}".format(s.total_monthly_sip) }}</div>
+        <div class="stat-sub">per month across all funds</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-eyebrow">SIP Funds</div>
+        <div class="stat-value">{{ s.num_funds }}</div>
+        <div class="stat-sub">active SIPs this month</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-eyebrow">Success This Month</div>
+        <div class="stat-value green">{{ s.success_count }}</div>
+        <div class="stat-sub">SIPs processed successfully</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-eyebrow">Failed This Month</div>
+        <div class="stat-value {% if s.fail_count > 0 %}red{% else %}green{% endif %}">{{ s.fail_count }}</div>
+        <div class="stat-sub">{% if s.fail_count > 0 %}requires attention{% else %}all clear{% endif %}</div>
+      </div>
+    </div>
+
+    <!-- Holdings table -->
+    <div class="sec-head"><span class="sec-title">SIP Holdings</span><div class="sec-rule"></div></div>
+    <div class="holdings-card" style="margin-bottom:2rem;">
+      <table class="holdings-table">
+        <thead>
+          <tr>
+            <th>Fund</th>
+            <th class="r">SIP Amount</th>
+            <th>Status</th>
+            <th class="r">3yr %</th>
+            <th class="r">Volatility</th>
+            <th class="r">Max Drawdown</th>
+            <th>Sector</th>
+            <th>Category</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in sip_funds %}
+          {% set returns = f.returns or {} %}
+          {% set risk    = f.risk or {} %}
+          {% set cat     = f.category or '' %}
+          {% set sector  = 'Equity' if 'equity' in cat.lower() else ('Debt' if 'debt' in cat.lower() else ('Hybrid' if 'hybrid' in cat.lower() else ('Gold' if 'gold' in cat.lower() else 'Others'))) %}
+          {% set display_name = f.matched_name or f.fund_name %}
+          <tr>
+            <td>
+              <div class="fund-name-cell">{{ display_name }}</div>
+              {% if f.fund_house %}
+              <div class="fund-sub">{{ f.fund_house }}</div>
+              {% endif %}
+            </td>
+            <td class="r" style="font-weight:700;color:var(--text-primary);">&#8377;{{ "{:,.0f}".format(f.sip_amount) }}</td>
+            <td>
+              {% if f.status == 'success' %}
+              <span class="badge badge-success">✓ Success</span>
+              {% elif f.status == 'fail' %}
+              <span class="badge badge-fail">✗ Failed</span>
+              {% else %}
+              <span class="badge badge-pending">⏳ Pending</span>
+              {% endif %}
+            </td>
+            <td class="r" style="font-weight:700;color:{% if returns.get('3yr') is not none %}{% if returns['3yr'] >= 0 %}var(--accent-green){% else %}var(--accent-red){% endif %}{% else %}var(--text-tertiary){% endif %};">
+              {% if returns.get('3yr') is not none %}{{ "{:+.1f}".format(returns['3yr']) }}%{% else %}—{% endif %}
+            </td>
+            <td class="r">{% if risk.get('volatility_annual') is not none %}{{ "{:.1f}".format(risk.volatility_annual) }}%{% else %}—{% endif %}</td>
+            <td class="r" style="color:var(--accent-amber);">{% if risk.get('max_drawdown_pct') is not none %}{{ "{:.1f}".format(risk.max_drawdown_pct) }}%{% else %}—{% endif %}</td>
+            <td><span style="font-size:0.72rem;color:var(--text-secondary);">{{ sector }}</span></td>
+            <td>
+              {% if cat %}
+              <span style="font-size:0.7rem;color:var(--text-tertiary);">{{ cat.split(' - ')[1].replace(' Fund','') if ' - ' in cat else cat }}</span>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Donut charts -->
+    <div class="sec-head"><span class="sec-title">Allocation Breakdown</span><div class="sec-rule"></div></div>
+    <div class="donut-row">
+      <div class="donut-card">
+        <div class="donut-card-title">Sector Exposure</div>
+        <div class="donut-wrap"><canvas id="chartSector"></canvas></div>
+        <div class="donut-legend" id="legendSector"></div>
+      </div>
+      <div class="donut-card">
+        <div class="donut-card-title">Category Exposure</div>
+        <div class="donut-wrap"><canvas id="chartCategory"></canvas></div>
+        <div class="donut-legend" id="legendCategory"></div>
+      </div>
+      <div class="donut-card">
+        <div class="donut-card-title">Fund Allocation</div>
+        <div class="donut-wrap"><canvas id="chartFundAlloc"></canvas></div>
+        <div class="donut-legend" id="legendFundAlloc"></div>
+      </div>
+    </div>
+
+    <!-- Insight cards -->
+    <div class="sec-head"><span class="sec-title">Highlights</span><div class="sec-rule"></div></div>
+    <div class="insight-row">
+      {% if ins.top_performer %}
+      {% set tp = ins.top_performer %}
+      {% set tp_r = tp.returns or {} %}
+      <div class="insight-card">
+        <div class="ic-eyebrow">Top Performer — 3yr Return</div>
+        <div class="ic-name">{{ (tp.matched_name or tp.fund_name)[:38] }}</div>
+        <div class="ic-meta">
+          <div class="ic-chip">
+            <span class="ic-chip-lbl">3yr CAGR</span>
+            <span class="ic-chip-val" style="color:var(--accent-green);">+{{ "{:.1f}".format(tp_r['3yr']) }}%</span>
+          </div>
+          {% if tp_r.get('1yr') is not none %}
+          <div class="ic-chip">
+            <span class="ic-chip-lbl">1yr Return</span>
+            <span class="ic-chip-val">{{ "{:+.1f}".format(tp_r['1yr']) }}%</span>
+          </div>
+          {% endif %}
+          <div class="ic-chip">
+            <span class="ic-chip-lbl">Monthly SIP</span>
+            <span class="ic-chip-val">&#8377;{{ "{:,.0f}".format(tp.sip_amount) }}</span>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="insight-card" style="justify-content:center;align-items:center;min-height:100px;">
+        <div style="font-size:0.8rem;color:var(--text-tertiary);">Top performer data unavailable</div>
+      </div>
+      {% endif %}
+
+      {% if ins.largest_sip %}
+      {% set ls = ins.largest_sip %}
+      {% set ls_r = ls.returns or {} %}
+      <div class="insight-card">
+        <div class="ic-eyebrow">Largest SIP</div>
+        <div class="ic-name">{{ (ls.matched_name or ls.fund_name)[:38] }}</div>
+        <div class="ic-meta">
+          <div class="ic-chip">
+            <span class="ic-chip-lbl">Monthly SIP</span>
+            <span class="ic-chip-val">&#8377;{{ "{:,.0f}".format(ls.sip_amount) }}</span>
+          </div>
+          {% if ls_r.get('3yr') is not none %}
+          <div class="ic-chip">
+            <span class="ic-chip-lbl">3yr CAGR</span>
+            <span class="ic-chip-val">{{ "{:+.1f}".format(ls_r['3yr']) }}%</span>
+          </div>
+          {% endif %}
+          <div class="ic-chip">
+            <span class="ic-chip-lbl">Status</span>
+            <span class="ic-chip-val" style="color:{% if ls.status == 'success' %}var(--accent-green){% elif ls.status == 'fail' %}var(--accent-red){% else %}var(--accent-amber){% endif %};">
+              {{ ls.status | capitalize }}
+            </span>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- NAV 52-week + Performance side by side -->
+    <div class="sec-head"><span class="sec-title">Market Position &amp; Performance</span><div class="sec-rule"></div></div>
+    <div class="chart-pair">
+      <!-- NAV 52-week -->
+      <div class="chart-card">
+        <div class="chart-card-title">NAV — 52-Week Position</div>
+        <div class="chart-card-sub">Where each fund's current NAV sits within its 52-week range.</div>
+        <div id="nav52wContainer">
+          {% if ch.nav_52w %}
+            {% for n in ch.nav_52w %}
+            <div class="nav-fund-row">
+              <div class="nav-fund-label">
+                <span class="nav-fund-name">{{ n.name }}</span>
+                <span class="nav-fund-nav">&#8377;{{ "{:.2f}".format(n.current) }}</span>
+              </div>
+              <div class="nav-track">
+                <div class="nav-fill" style="width:{{ n.pct_pos }}%;"></div>
+                <div class="nav-marker" style="left:{{ n.pct_pos }}%;"></div>
+              </div>
+              <div class="nav-extremes">
+                <span class="nav-extreme">52W Low: &#8377;{{ "{:.2f}".format(n.low) }}</span>
+                <span class="nav-extreme">52W High: &#8377;{{ "{:.2f}".format(n.high) }}</span>
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+          <div style="text-align:center;padding:2rem;color:var(--text-tertiary);font-size:0.8rem;">NAV data unavailable</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Performance bar chart -->
+      <div class="chart-card">
+        <div class="chart-card-title">Fund Performance</div>
+        <div class="chart-card-sub">1-year and 3-year returns for each SIP fund.</div>
+        <div style="height:240px; position:relative;">
+          <canvas id="chartPerformance"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stress test -->
+    <div class="sec-head"><span class="sec-title">Portfolio Stress Test</span><div class="sec-rule"></div></div>
+    <div class="stress-card">
+      <div class="stress-header">
+        <div class="stress-title">How would market crashes impact your SIP portfolio?</div>
+        <div class="stress-sub">
+          Reference value: Total annual SIP investment = &#8377;{{ "{:,.0f}".format(s.total_monthly_sip * 12) }}
+          (&#8377;{{ "{:,.0f}".format(s.total_monthly_sip) }}/mo × 12)
+        </div>
+      </div>
+      <div class="stress-grid">
+        {% for sc in ch.stress_test %}
+        <div class="stress-scenario">
+          <div class="stress-scenario-label">{{ sc.label }}</div>
+          <div class="stress-row">
+            <span class="stress-row-label">Annual Reference</span>
+            <span class="stress-row-val">&#8377;{{ "{:,.0f}".format(sc.reference) }}</span>
+          </div>
+          <div class="stress-row">
+            <span class="stress-row-label">Stressed Value</span>
+            <span class="stress-row-val red">&#8377;{{ "{:,.0f}".format(sc.stressed) }}</span>
+          </div>
+          <div class="stress-row">
+            <span class="stress-row-label">Loss</span>
+            <span class="stress-row-val red">−&#8377;{{ "{:,.0f}".format(sc.loss) }}</span>
+          </div>
+          <div class="stress-row">
+            <span class="stress-row-label">Recovery (at 12%)</span>
+            <span class="stress-row-val amber">~{{ sc.recovery_years }} yrs</span>
+          </div>
+          <div class="stress-bar-track">
+            <div class="stress-bar-fill" style="width:{{ 100 - sc.drop_pct }}%;"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="stress-note">
+        Recovery time assumes a 12% annual CAGR post-crash. Actual recovery depends on market conditions.
+        SIPs invested during a downturn benefit from lower NAVs (rupee cost averaging), which can accelerate recovery.
+      </div>
+    </div>
+
+    {% endif %}
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       TAB 2: SIP Goal Planner
+  ════════════════════════════════════════════════ -->
+  <div class="sd-tab-panel" id="tab-goals">
+
+    <!-- KPI strip -->
+    <div class="gp-strip">
+      <div class="gp-cell">
+        <div class="stat-eyebrow">Total Monthly SIP</div>
+        <div class="stat-value accent">&#8377;{{ "{:,.0f}".format(s.total_monthly_sip) }}</div>
+        <div class="stat-sub">basis for goal projections</div>
+      </div>
+      <div class="gp-cell">
+        <div class="stat-eyebrow">Active Funds</div>
+        <div class="stat-value">{{ s.success_count + s.pending_count }}</div>
+        <div class="stat-sub">contributing to SIP</div>
+      </div>
+      <div class="gp-cell">
+        <div class="stat-eyebrow">CAGR Assumption</div>
+        <div class="stat-value accent">12%</div>
+        <div class="stat-sub">fixed for all projections</div>
+      </div>
+    </div>
+
+    <!-- Goal list -->
+    <div class="sec-head"><span class="sec-title">Financial Goals</span><div class="sec-rule"></div></div>
+    <div class="goal-list" id="goalList"></div>
+
+    <button class="add-goal-btn" onclick="toggleGoalForm()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Add Goal
+    </button>
+
+    <!-- Add goal form -->
+    <div class="goal-form-panel" id="goalFormPanel">
+      <div style="font-size:1rem;font-weight:800;color:var(--text-primary);margin-bottom:1.25rem;letter-spacing:-0.02em;">New Goal</div>
+      <div class="gf-grid">
+        <div class="gf-field" style="grid-column:1/-1;">
+          <label>Goal Name</label>
+          <input type="text" id="gfName" placeholder="e.g. Retirement, Child's Education, House" />
+        </div>
+        <div class="gf-field">
+          <label>Target Corpus (₹)</label>
+          <input type="number" id="gfTarget" placeholder="e.g. 10000000" oninput="updateGoalPreview()" />
+          <div class="gf-hint" id="gfHint"></div>
+        </div>
+        <div class="gf-field">
+          <label>Target Year</label>
+          <input type="number" id="gfYear" placeholder="{{ 2036 }}" min="{{ 2026 }}" max="2070" oninput="updateGoalPreview()" />
+        </div>
+        <div class="gf-field">
+          <label>SIP Needed / Surplus</label>
+          <input type="text" id="gfPreview" readonly
+                 style="background:var(--bg-elevated);border-color:rgba(0,212,255,0.2);color:var(--accent);font-weight:700;" />
+        </div>
+      </div>
+      <div class="gf-actions">
+        <button class="btn-save" onclick="saveGoal()">Save Goal</button>
+        <button class="btn-cancel" onclick="toggleGoalForm()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Projection chart -->
+    <div class="goal-proj-card">
+      <div class="chart-card-title" style="margin-bottom:0.25rem;">SIP Corpus Growth at 12% CAGR</div>
+      <div class="chart-card-sub" style="margin-bottom:1.1rem;">Projected corpus over 30 years at ₹{{ "{:,.0f}".format(s.total_monthly_sip) }}/month.</div>
+      <div style="height:280px;position:relative;"><canvas id="chartGoalProjection"></canvas></div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DATA        = {{ dashboard_json | safe }};
+const CLIENT_ID   = {{ client.client_id | tojson }};
+const MONTHLY_SIP = {{ dashboard_data.summary.total_monthly_sip }};
+const CAGR        = 0.12;
+const CUR_YEAR    = new Date().getFullYear();
+let   GOALS       = {{ (client.sip_goals or []) | tojson }};
+
+// ── Tab switching ──────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.sd-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.sd-tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'goals') renderGoalProjectionChart();
+}
+
+// ── Formatting ─────────────────────────────────────────────────────────────────
+function fmtL(v) {
+  if (v >= 10000000) return '₹' + (v/10000000).toFixed(2) + ' Cr';
+  if (v >= 100000)   return '₹' + (v/100000).toFixed(1) + 'L';
+  return '₹' + Math.round(v).toLocaleString('en-IN');
+}
+
+// ── Donut chart builder ────────────────────────────────────────────────────────
+function buildDonut(canvasId, legendId, labels, values, colors) {
+  if (!labels.length) return;
+  const ctx = document.getElementById(canvasId);
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data: values, backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }]
+    },
+    options: {
+      cutout: '68%',
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: { label: ctx => ' ' + ctx.label + ': ₹' + Math.round(ctx.raw).toLocaleString('en-IN') }
+      }},
+      animation: { duration: 700 }
+    }
+  });
+  const total = values.reduce((a, b) => a + b, 0);
+  const lg = document.getElementById(legendId);
+  if (!lg) return;
+  lg.innerHTML = labels.map((l, i) => `
+    <div class="donut-legend-item">
+      <div class="donut-legend-left">
+        <div class="donut-dot" style="background:${colors[i]};"></div>
+        <span class="donut-label">${l}</span>
+      </div>
+      <span class="donut-val">${total ? (values[i]/total*100).toFixed(0) : 0}%</span>
+    </div>`).join('');
+}
+
+// ── Build all portfolio charts ─────────────────────────────────────────────────
+(function initPortfolioCharts() {
+  const se = DATA.charts.sector_exposure;
+  buildDonut('chartSector',   'legendSector',   se.labels, se.values, se.colors);
+
+  const ce = DATA.charts.category_exposure;
+  buildDonut('chartCategory', 'legendCategory', ce.labels, ce.values, ce.colors);
+
+  const fa = DATA.charts.fund_allocation;
+  buildDonut('chartFundAlloc','legendFundAlloc', fa.labels, fa.values, fa.colors);
+
+  // Performance bar chart
+  const perf = DATA.charts.performance;
+  const perfCtx = document.getElementById('chartPerformance');
+  if (perfCtx && perf.labels.length) {
+    new Chart(perfCtx, {
+      type: 'bar',
+      data: {
+        labels: perf.labels,
+        datasets: [
+          {
+            label: '1yr %',
+            data: perf['1yr'],
+            backgroundColor: 'rgba(0,212,255,0.6)',
+            borderRadius: 4, borderSkipped: false,
+          },
+          {
+            label: '3yr %',
+            data: perf['3yr'],
+            backgroundColor: 'rgba(16,185,129,0.6)',
+            borderRadius: 4, borderSkipped: false,
+          },
+        ]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#94a3b8', font: { size: 11 } } },
+          tooltip: { callbacks: { label: ctx => ' ' + ctx.dataset.label + ': ' + (ctx.raw != null ? ctx.raw.toFixed(1) + '%' : 'N/A') } }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(148,163,184,0.07)' },
+            ticks: { color: '#64748b', font: { size: 10 }, callback: v => v + '%' },
+          },
+          y: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+        }
+      }
+    });
+  }
+})();
+
+// ── Goal projection math ───────────────────────────────────────────────────────
+function sipFV(monthlyAmount, years) {
+  if (years <= 0 || monthlyAmount <= 0) return 0;
+  const r  = CAGR / 12;
+  const n  = years * 12;
+  return monthlyAmount * (Math.pow(1 + r, n) - 1) / r * (1 + r);
+}
+
+function sipNeeded(targetCorpus, years) {
+  if (years <= 0) return 0;
+  const r = CAGR / 12;
+  const n = years * 12;
+  return targetCorpus / ((Math.pow(1 + r, n) - 1) / r * (1 + r));
+}
+
+function updateGoalPreview() {
+  const target = parseFloat(document.getElementById('gfTarget').value);
+  const year   = parseInt(document.getElementById('gfYear').value);
+  const hint   = document.getElementById('gfHint');
+  const prev   = document.getElementById('gfPreview');
+
+  if (target > 0) hint.textContent = fmtL(target);
+  else hint.textContent = '';
+
+  if (target > 0 && year > CUR_YEAR) {
+    const yrs    = year - CUR_YEAR;
+    const fv     = sipFV(MONTHLY_SIP, yrs);
+    const pct    = Math.min(100, fv / target * 100);
+    const needed = sipNeeded(target, yrs);
+    const extra  = Math.max(0, needed - MONTHLY_SIP);
+    if (pct >= 100) {
+      prev.value = 'On track ✓  (' + pct.toFixed(0) + '% of target)';
+    } else {
+      prev.value = 'Extra SIP needed: ' + fmtL(extra) + '/mo';
+    }
+  } else {
+    prev.value = '';
+  }
+}
+
+// ── Render goal list ───────────────────────────────────────────────────────────
+function renderGoals() {
+  const container = document.getElementById('goalList');
+  if (!GOALS.length) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.25;margin-bottom:0.75rem;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+        <p>No goals yet. Click "Add Goal" to get started.</p>
+      </div>`;
+    return;
+  }
+  container.innerHTML = GOALS.map((g, idx) => {
+    const yrs   = g.target_year - CUR_YEAR;
+    const fv    = sipFV(MONTHLY_SIP, yrs);
+    const pct   = yrs > 0 ? Math.min(100, fv / g.target_corpus * 100) : 0;
+    const extra = yrs > 0 ? Math.max(0, sipNeeded(g.target_corpus, yrs) - MONTHLY_SIP) : 0;
+    const isGood = pct >= 90;
+    const col  = isGood ? '#10b981' : '#ef4444';
+    const gap  = g.target_corpus - fv;
+
+    const tip = isGood
+      ? `Your current SIP of ${fmtL(MONTHLY_SIP)}/mo is projected to <strong>exceed this goal</strong>.`
+      : `Add <strong>${fmtL(extra)}/mo</strong> more SIP to reach this goal by ${g.target_year}.`;
+
+    return `
+    <div class="goal-row ${isGood ? 'g-good' : 'g-behind'}" style="animation-delay:${idx*0.06}s;">
+      <div>
+        <div class="gr-name">${g.name}</div>
+        <div class="gr-meta">${g.target_year} · ${yrs} yrs · Target ${fmtL(g.target_corpus)}</div>
+        <div style="margin-top:0.6rem;padding:0.55rem 0.85rem;background:var(--bg-elevated);border-radius:8px;font-size:0.7rem;color:var(--text-secondary);line-height:1.6;">${tip}</div>
+      </div>
+      <div class="gr-bar-wrap">
+        <div class="gr-track">
+          <div class="gr-fill" style="width:${pct.toFixed(0)}%;background:${col};"></div>
+        </div>
+        <span class="gr-pct" style="color:${col};">${pct.toFixed(0)}%</span>
+      </div>
+      <button class="gr-del" onclick="deleteGoal('${g.id}')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+      </button>
+    </div>`;
+  }).join('');
+}
+
+// ── Goal projection chart ──────────────────────────────────────────────────────
+let _projChart = null;
+function renderGoalProjectionChart() {
+  const ctx = document.getElementById('chartGoalProjection');
+  if (!ctx) return;
+  if (_projChart) { _projChart.destroy(); _projChart = null; }
+
+  const maxYears = 30;
+  const labels   = Array.from({ length: maxYears + 1 }, (_, i) => CUR_YEAR + i);
+  const corpus   = labels.map((_, i) => Math.round(sipFV(MONTHLY_SIP, i)));
+
+  const datasets = [
+    {
+      label: 'SIP Corpus',
+      data: corpus,
+      borderColor: '#00d4ff',
+      backgroundColor: 'rgba(0,212,255,0.07)',
+      fill: true,
+      tension: 0.4,
+      pointRadius: 0,
+      borderWidth: 2,
+    }
+  ];
+
+  // add goal lines
+  const goalColors = ['#10b981','#f59e0b','#a78bfa','#fb923c'];
+  GOALS.forEach((g, i) => {
+    datasets.push({
+      label: g.name,
+      data: labels.map(() => g.target_corpus),
+      borderColor: goalColors[i % goalColors.length],
+      borderDash: [6, 4],
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: false,
+    });
+  });
+
+  _projChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 20 } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' ' + ctx.dataset.label + ': ' + fmtL(ctx.raw)
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(148,163,184,0.05)' }, ticks: { color: '#64748b', font: { size: 10 }, maxTicksLimit: 8 } },
+        y: {
+          grid: { color: 'rgba(148,163,184,0.05)' },
+          ticks: {
+            color: '#64748b', font: { size: 10 },
+            callback: v => v >= 10000000 ? (v/10000000).toFixed(1)+'Cr' : v >= 100000 ? (v/100000).toFixed(0)+'L' : v
+          }
+        }
+      }
+    }
+  });
+}
+
+// ── Goal CRUD ──────────────────────────────────────────────────────────────────
+function toggleGoalForm() {
+  const panel = document.getElementById('goalFormPanel');
+  panel.classList.toggle('open');
+  if (panel.classList.contains('open')) {
+    document.getElementById('gfName').focus();
+    document.getElementById('gfYear').value = CUR_YEAR + 10;
+    document.getElementById('gfPreview').value = '';
+    document.getElementById('gfHint').textContent = '';
+  }
+}
+
+function saveGoal() {
+  const name   = document.getElementById('gfName').value.trim();
+  const target = parseFloat(document.getElementById('gfTarget').value);
+  const year   = parseInt(document.getElementById('gfYear').value);
+  if (!name || !target || !year) { alert('Please fill in all fields.'); return; }
+
+  fetch(`/api/sip/${CLIENT_ID}/goals`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, target_corpus: target, target_year: year })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.ok) {
+      GOALS.push(d.goal);
+      renderGoals();
+      renderGoalProjectionChart();
+      toggleGoalForm();
+      document.getElementById('gfName').value   = '';
+      document.getElementById('gfTarget').value = '';
+    }
+  });
+}
+
+function deleteGoal(id) {
+  fetch(`/api/sip/${CLIENT_ID}/goals/${id}`, { method: 'DELETE' })
+  .then(r => r.json())
+  .then(d => {
+    if (d.ok) {
+      GOALS = GOALS.filter(g => g.id !== id);
+      renderGoals();
+      renderGoalProjectionChart();
+    }
+  });
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+renderGoals();
+</script>
+{% endblock %}
